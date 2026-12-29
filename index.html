@@ -33,7 +33,7 @@ kbd{font:inherit;display:inline-block;min-width:28px;padding:1px 7px;text-align:
 body[data-mode=play] #c{cursor:crosshair}
 #msg{position:fixed;left:50%;top:13%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:8px 16px;background:#171205e0;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
 #msg.on{opacity:1}body:not([data-mode=play]) #msg{opacity:0}
-.map #msg{top:auto;bottom:16%}.touch #msg{top:calc(118px + env(safe-area-inset-top))}.touch.map #msg{top:auto;bottom:22%}
+.map #msg{top:auto;bottom:16%}.touch #msg{top:calc(var(--hud,64px) + 62px)}.touch.map #msg{top:auto;bottom:22%}
 </style>
 <canvas id="c" tabindex="0" aria-label="게임 화면. 1인칭 시점의 백룸 미로"></canvas>
 <p id="msg" role="status"></p>
@@ -116,7 +116,7 @@ label.f{display:grid;gap:6px}.hint{font-size:14px;color:#cdbd86}.warn{color:#ffb
 #codeV{font:700 clamp(44px,12vw,68px)/1 Galmuri11,monospace;letter-spacing:.14em;color:var(--paper);-webkit-user-select:text;user-select:text}
 .men{list-style:none;padding:0;display:grid;gap:5px}#people .wh{flex:none}#people li{display:flex;gap:10px;align-items:center;min-height:40px;padding:4px 12px;background:#0d0a0380}#people .empty{opacity:.45}.no{flex:none;width:26px;text-align:center;color:var(--ink);background:var(--paper);font-weight:700}.wh{margin-left:auto;font-size:14px;color:#cdbd86}.nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button.on{background:#3f6b2a}button:disabled{opacity:.45;cursor:default}
-#squad{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));display:grid;gap:4px;width:max-content;max-width:236px;font-size:14px;line-height:1.35;pointer-events:none}.touch #squad{top:calc(62px + env(safe-area-inset-top));font-size:13px}.touch.dusk #squad{top:calc(112px + env(safe-area-inset-top))}
+#squad{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));display:grid;gap:4px;width:max-content;max-width:236px;font-size:14px;line-height:1.35;pointer-events:none}.touch #squad{top:calc(var(--hud,58px) + 6px);font-size:13px}.touch.dusk #squad{top:calc(var(--hud2,106px) + 6px)}
 #talkers{list-style:none;padding:0;display:grid;gap:2px}#talkers li{display:flex;align-items:center;gap:7px;font-weight:700;font-size:16px;padding:2px 10px 2px 7px;background:#171205d0;width:max-content;max-width:100%;white-space:nowrap;overflow:hidden}
 #talkers li::before{content:"";width:4px;height:12px;background:currentColor;box-shadow:6px 0 0 -1px currentColor,-6px 0 0 -1px currentColor;margin:0 7px 0 6px;animation:bob .5s steps(3) infinite alternate}@keyframes bob{to{transform:scaleY(.45)}}
 #team{list-style:none;padding:0;display:grid;gap:2px}#team button{display:flex;gap:6px;align-items:center;width:100%;min-height:0;padding:1px 8px 1px 1px;background:#171205a8;box-shadow:none;text-align:left;font-size:inherit;pointer-events:auto}#team .no{width:19px}#team .wh{font-size:12px;white-space:nowrap}#team .nm{max-width:104px}.go1{color:var(--ink);background:#8be06a;padding:0 6px;font-weight:700;white-space:nowrap}.touch #team button{min-height:30px}
@@ -175,9 +175,11 @@ body:not([data-mode=play]):not([data-mode=pause]) #squad{visibility:hidden}body[
 .pad{position:fixed;width:68px;height:68px;border-radius:50%;background:#171205c8;padding:0;touch-action:none}.pad[aria-pressed=true]{background:var(--paper);color:var(--ink)}
 #jump{right:calc(max(18px,env(safe-area-inset-right)) + 104px);bottom:calc(22px + env(safe-area-inset-bottom))}
 #duck{right:max(26px,env(safe-area-inset-right));bottom:calc(132px + env(safe-area-inset-bottom))}
-#tools{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));display:flex;gap:8px}
+#tools{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(var(--hud,58px) + 6px);display:flex;gap:8px}
 #safe{position:fixed;padding-top:env(safe-area-inset-top);visibility:hidden}
 #tools button{padding:6px 12px;min-height:44px;background:#171205b8}
+@media(min-width:740px) and (min-height:640px){#fire{width:124px;height:124px;font-size:20px}.pad{width:90px;height:90px;font-size:18px}#jump{right:calc(max(18px,env(safe-area-inset-right)) + 138px)}#duck{right:max(35px,env(safe-area-inset-right));bottom:calc(164px + env(safe-area-inset-bottom))}#tools button{padding:8px 18px;min-height:52px;font-size:18px}.touch #msg{top:calc(var(--hud,64px) + 14px);font-size:18px}.touch #squad{font-size:16px}#stick{width:140px;height:140px;margin:-70px 0 0 -70px}#knob{inset:33px}}
+@media(max-height:480px) and (min-width:481px){.touch #msg{top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 330px - 2 * env(safe-area-inset-left))}}
 </style>
 <div id="glare"></div>
 <div id="safe"></div>
@@ -187,18 +189,18 @@ body:not([data-mode=play]):not([data-mode=pause]) #squad{visibility:hidden}body[
   <button class="pad" id="jump">점프</button><button class="pad" id="duck" aria-pressed="false">앉기</button>
   <button id="fire">공격</button>
 </div>
-<script src="sprites.js?v=12291317"></script>
-<script src="voices.js?v=12291317"></script>
-<script src="game.js?v=12291317"></script>
-<script src="house.js?v=12291317"></script>
-<script src="woods.js?v=12291317"></script>
-<script src="fire.js?v=12291317"></script>
-<script src="mart.js?v=12291317"></script>
-<script src="suit.js?v=12291317"></script>
-<script src="lib/peerjs.min.js?v=12291317"></script>
-<script src="link.js?v=12291317"></script>
-<script src="net.js?v=12291317"></script>
-<script src="talk.js?v=12291317"></script>
-<script src="cellar.js?v=12291317"></script>
+<script src="sprites.js?v=12291418"></script>
+<script src="voices.js?v=12291418"></script>
+<script src="game.js?v=12291418"></script>
+<script src="house.js?v=12291418"></script>
+<script src="woods.js?v=12291418"></script>
+<script src="fire.js?v=12291418"></script>
+<script src="mart.js?v=12291418"></script>
+<script src="suit.js?v=12291418"></script>
+<script src="lib/peerjs.min.js?v=12291418"></script>
+<script src="link.js?v=12291418"></script>
+<script src="net.js?v=12291418"></script>
+<script src="talk.js?v=12291418"></script>
+<script src="cellar.js?v=12291418"></script>
 </body>
 </html>

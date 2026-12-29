@@ -43,6 +43,12 @@ const vnoise = (x, y, s, per = 1e9) => { // 부드러운 잡음 (per 칸마다 �
   x /= s; y /= s; const X = floor(x), Y = floor(y), fx = x - X, fy = y - Y, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), p = per / s, m = (a, b) => hash(((a % p) + p) % p | 0, ((b % p) + p) % p | 0, s);
   return lerp(lerp(m(X, Y), m(X + 1, Y), u), lerp(m(X, Y + 1), m(X + 1, Y + 1), u), v);
 };
+function noiseRow(dst, o, x0, n, y, s, per = 1e9) { // dst[o + i] = vnoise(x0 + i, y, s, per)
+  const p = per / s, w = v => ((v % p) + p) % p | 0, Y = floor(y / s), fy = y / s - Y, v = fy * fy * (3 - 2 * fy), ya = w(Y), yb = w(Y + 1); let X = NaN, a = 0, b = 0;
+  for (let i = 0; i < n; i++) { const x = (x0 + i) / s, q = floor(x); if (q !== X) { const n1 = w(q + 1), l = hash(n1, ya, s); if (q === X + 1) a = b; else { const n0 = w(q), k = hash(n0, ya, s); a = k + (hash(n0, yb, s) - k) * v; } b = l + (hash(n1, yb, s) - l) * v; X = q; } const f = x - q; dst[o + i] = a + (b - a) * f * f * (3 - 2 * f); }
+}
+const cellNoise = (() => { const keep = new Map(); return (a, b, s) => { // 바닥 한 칸(32×32)의 잡음. 겹치는 웅덩이가 다시 쓰도록 조금 간직한다
+  const k = (b * 512 + a) * 32 + s; let d = keep.get(k); if (d) return d; if (keep.size > 260) keep.clear(); d = new Float32Array(1024); for (let j = 0; j < 32; j++) noiseRow(d, j * 32, a * 32 + .5, 32, b * 32 + j + .5, s); keep.set(k, d); return d; }; })();
 const BAY = Float32Array.from([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], v => (v + .5) / 16);
 const CALM = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -299,6 +305,12 @@ function bayFloor(x, y) { // 주차선이 지나가는 칸의 바닥 (같은 무
 }
 const ownFloor = c => { const x = c % N, y = floor(c / N), f = new Uint8Array(1024), o = floorT[c], q = LOOK[stage].floor; if (o) f.set(o); else for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) f[j * 32 + i] = q[((y * 32 + j) & 63) * 64 + ((x * 32 + i) & 63)]; f.own = true; return floorT[c] = f; };
 const texels = (x0, y0, x1, y1, fn) => { for (let b = max(1, floor(y0)); b <= min(N - 2, floor(y1)); b++) for (let a = max(1, floor(x0)); a <= min(N - 2, floor(x1)); a++) { const c = b * N + a; if (solid(a, b)) continue; for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) fn(c, j * 32 + i, a + (i + .5) / 32, b + (j + .5) / 32, i, j); } };
+function puddle(x, y, r, e, dry, wetC, rimC) { // 물웅덩이 하나. dry: 젖지 않는 칸
+  const R0 = r * 1.3; for (let b = max(1, floor(y - R0)); b <= min(N - 2, floor(y + R0)); b++) for (let a = max(1, floor(x - R0)); a <= min(N - 2, floor(x + R0)); a++) {
+    const c = b * N + a; if (solid(a, b) || dry && dry(c)) continue; const dx0 = max(0, a - x, x - a - 1) * e, dy0 = max(0, b - y, y - b - 1); if (hypot(dx0, dy0) / r > 1.37) continue; const A = cellNoise(a, b, 13), B = cellNoise(a, b, 5); let f = floorT[c]?.own ? floorT[c] : null, w = wetT[c];
+    for (let j = 0, i = 0; j < 32; j++) { const wy = b + (j + .5) / 32 - y; for (let k = 0; k < 32; k++, i++) { const q = hypot((a + (k + .5) / 32 - x) * e, wy) / r + (A[i] - .5) * .85 + (B[i] - .5) * .2; if (q > .84) continue; if (!f) f = ownFloor(c); if (q < .72) { if (!w) w = wetT[c] = new Uint8Array(1024); w[i] = 1; f[i] = wetC(c, k, j); } else f[i] = rimC(c, k, j); } }
+  }
+}
 function garage(seed) {
   const R = seeded(seed ^ 0x9a7a6e), ri = n => floor(R() * n), id = (i, j) => j * NODES + i, tree = new Set();
   const left = R() < .5, si = left ? 0 : NODES - 1, sj = R() < .5 ? 0 : 12, sx = left ? 2.5 : N - 2.5, sy = sj * STEP + 2.6, sa = left ? 0 : PI;
@@ -338,10 +350,7 @@ function garage(seed) {
   for (let k = 0; k < 34; k++) splat(1 + R() * (N - 2), 1 + R() * (N - 2), .4 + R() * .6, 'stain', .12, R);
   for (let k = 0; k < 64; k++) {
     const x = k ? 2 + R() * (N - 4) : sx + (left ? 5.5 : -5.5), y = k ? 2 + R() * (N - 4) : sy + .4, r = .9 + R() * 1.7, e = .7 + R() * .7;
-    texels(x - r * 1.3, y - r * 1.3, x + r * 1.3, y + r * 1.3, (c, i, wx, wy, a, b) => {
-      const q = hypot((wx - x) * e, wy - y) / r + (vnoise(wx * 32, wy * 32, 13) - .5) * .85 + (vnoise(wx * 32, wy * 32, 5) - .5) * .2; if (q > .84) return;
-      if (!floorT[c]?.own) ownFloor(c); if (q < .72) { (wetT[c] || (wetT[c] = new Uint8Array(1024)))[i] = 1; floorT[c][i] = shade('steel', .1 + hash(a, b) * .04, a, b); } else floorT[c][i] = shade('steel', .22 + hash(a, b) * .05, a, b);
-    });
+    puddle(x, y, r, e, null, (c, a, b) => shade('steel', .1 + hash(a, b) * .04, a, b), (c, a, b) => shade('steel', .22 + hash(a, b) * .05, a, b));
   }
   for (const k of cars) texels(k.x - 2, k.y - 2, k.x + 2, k.y + 2, (c, i, wx, wy, a, b) => { const [u, v] = toCar(k, wx, wy), q = max(abs(u) - 1.7, abs(v) - .64); if (q > .16 || q > 0 && BAY[(a & 3) + ((b & 3) << 2)] < q * 6) return; if (!floorT[c]?.own) ownFloor(c); floorT[c][i] = shade('steel', .03); if (wetT[c]) wetT[c][i] = 0; });
   return { sx, sy, sa, gun: null, ex, cars };
@@ -388,7 +397,7 @@ function splat(x, y, r, ramp, t, R = random) {
   for (let b = floor(y - r); b <= floor(y + r); b++) for (let a = floor(x - r); a <= floor(x + r); a++) {
     const c = b * N + a; if (a < 0 || b < 0 || a >= N || b >= N || solid(a, b)) continue;
     const f = floorT[c]?.own ? floorT[c] : ownFloor(c);
-    for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) { const wx = a + (i + .5) / 32, wy = b + (j + .5) / 32, d = hypot(wx - x, wy - y) / r + (vnoise(wx * 32, wy * 32, 5) - .5) * .9; if (d < .72) f[j * 32 + i] = shade(ramp, t + (hash(i, j) - .5) * .1 + (d > .6 ? .06 : 0), i, j); }
+    const nz = cellNoise(a, b, 5); for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) { const wx = a + (i + .5) / 32, wy = b + (j + .5) / 32, d = hypot(wx - x, wy - y) / r + (nz[j * 32 + i] - .5) * .9; if (d < .72) f[j * 32 + i] = shade(ramp, t + (hash(i, j) - .5) * .1 + (d > .6 ? .06 : 0), i, j); }
   }
 }
 let BASE_TEX = 0; // 모든 고정 텍스처를 만든 뒤 boot에서 정한다
@@ -565,7 +574,7 @@ function newGame(seed = floor(random() * 2 ** 31), st = 1, carry) { // carry: �
   G = { seed, x: m.sx, y: m.sy, a: m.sa, vx: 0, vy: 0, hp: 100, ammo: 0, armed: false, t: 0, bob: 0, cool: 0, act: '', actT: 0, hitDone: false, kick: 0, flash: 0, flashK: 0, shake: 0, pain: 0, gold: 0, heal: 0, healN: 0, mark: 0, dieT: 0, black: 0, spawnT: 14, beatT: 0, beaconT: 0, stepD: 0, buf: 0, z: 0, vz: 0, land: 0, jb: 0, cr: 0, tv: 0, ex: m.ex, en: [], it: m.gun ? [{ k: 'gun', x: m.gun[0], y: m.gun[1], z: 0, vz: 0, t: 0 }] : [], broken: [], cars: m.cars || [], fx: [], glow: [], fu: m.fu || [], near: [], hard: [], nearT: 0, eyes: m.eyes || [], wl: stage === 3 ? WATER : stage === 4 ? .1 : stage === 7 ? 0 : -9, fl: { st: 0, t: 26 }, ak: 0, air: 1, chokeT: 0, under: false, waveT: 3, gaze: 0, gazeT: 0, sink: 0, dripT: 2, spoke: -99, word: '', ft: 0, fOn: 0, fT: 0, gz: 0, lad: m.lad || [], deco: m.deco || [], paT: 25, dept: -1, dn: { t: CYCLE.night, night: true }, dk: 0, logs: m.logs || [], bush: m.bush || [], mush: m.mush || [], spore: [], sporeT: [0, 0], sporeN: 0, by: '', gate: m.gate || null, bars: m.bars || [], climb: null, pit: 0, fake: m.fake || [], vents: [], foulT: 0, ratT: 4, fSl: 0, ghost: null, ghostT: 16, diveT: 0, farT: 6, eid: 0, run: st === 1, stats: { kills: 0, shots: 0, hits: 0, walls: 0, cars: 0 }, told: {} };
   if (st >= 2) { G.armed = true; G.ammo = MAG; if (carry) { G.ammo = carry.ammo; G.ak = carry.ak || 0; G.ft = carry.ft || 0; G.t = carry.t; G.stats = carry.stats; G.told = carry.told; G.run = carry.run; if (G.ammo < MAG && st !== 4) G.it.push({ k: 'shell', n: MAG, x: G.x + cos(G.a) * 1.6, y: G.y + sin(G.a) * 1.6, z: 0, vz: 0, t: 0 }); }
     for (const c of m.loot || []) G.it.push({ k: 'shell', n: 5, x: c[0], y: c[1], z: 0, vz: 0, t: random() * 9 }); for (const c of m.food || []) G.it.push({ k: 'food', n: c[2], x: c[0], y: c[1], z: 0, vz: 0, t: random() * 9 }); }
-  if (net.on) { random = seeded(seed ^ 0x2b7e); try { populate(); } finally { random = Math.random; } } else if (st >= 2) populate(); net.pop = false; if (net.on) net.arrive();
+  if (net.on) { random = seeded(seed ^ 0x2b7e); try { populate(); } finally { random = Math.random; } } else if (st >= 2) populate(); net.pop = false; if (net.on) net.arrive(); if (img) repace();
 }
 const spawn = (k, x, y, st = 'idle') => { const T0 = TYPES[k]; G.en.push({ id: net.nid(), own: net.pop ? 0 : net.me, ox: x, oy: y, k, x, y, hp: T0.hp, st, t: 0, an: random() * 9, dir: random() * TAU, vx: 0, vy: 0, say: rr(1, 6), hitT: 0, z: 0, wake: 0, hd: 0, sk: 0, run: 0, spoke: -99, plan: 0, tx: x, ty: y, tr: [] }); if (k === 3) wormInit(G.en[G.en.length - 1]); };
 function populate() {
@@ -885,27 +894,21 @@ function update(dt) {
 
 /* ===== 화면 그리기 ===== */
 function resize() {
-  const w = max(200, innerWidth), h = max(200, innerHeight); safeT = parseFloat(getComputedStyle($('safe')).paddingTop) || 0; scale = max(1, round(sqrt(w * h / 62000))) + coarse; W = ceil(w / scale); H = ceil(h / scale);
+  const w = max(200, innerWidth), h = max(200, innerHeight); safeT = parseFloat(getComputedStyle($('safe')).paddingTop) || 0; { const dp = max(1, min(4, devicePixelRatio || 1)), k = sqrt(w * h / (matchMedia('(pointer: coarse)').matches ? 52000 : 62000)) * 1.17 ** coarse; scale = max(1, round(min(k, w / (coarse ? 146 : 164), h / (coarse ? 124 : 140)) * dp) / dp); } /* 픽셀 하나가 실제 화면 점의 정수배가 되게 */ W = ceil(w / scale); H = ceil(h / scale); { const st = document.documentElement.style, s = ceil(safeT / scale); st.setProperty('--hud', ceil((28 + s) * scale) + 'px'); st.setProperty('--hud2', ceil((51 + s) * scale) + 'px'); }
   cv.width = W; cv.height = H; cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px'; img = cx2.createImageData(W, H); out = new Uint32Array(img.data.buffer); zb = new Float32Array(W * H); pb = new Uint8Array(W * H); colD = new Float32Array(W); topY = new Int16Array(W); botY = new Int16Array(W); focal = max(min(H * .92, W * .72), H * .5);
 }
 addEventListener('resize', () => { resize(); if (mode !== 'play') frame0(); });
-let coarse = 0, workT = 0, slowT = 0; // 한 화면을 그리는 데 걸리는 시간이 길면 굵은 픽셀로 바꾼다
-function pace(ms, dt) { workT += (ms - workT) * .06; slowT = workT > 15 ? slowT + dt : max(0, slowT - dt); if (slowT > 2.5 && coarse < 2 && W * H > 26000) { coarse++; slowT = 0; workT = 8; resize(); } }
+let coarse = 0, workT = 6, slowT = 0, fastT = 0; const coarseOf = {}, backs = {}; // 한 화면을 만드는 데 걸리는 시간이 길면 굵은 픽셀로, 넉넉해지면 다시 곱게(레벨마다 따로 기억)
+const setCoarse = k => { coarse = k; slowT = fastT = 0; workT = 8; resize(); };
+function pace(ms, dt) {
+  if (ms > 120 || dt <= 0) return; workT += (ms - workT) * .06; slowT = workT > 12.5 ? slowT + dt : max(0, slowT - dt * 2); fastT = coarse && workT < 5.5 ? fastT + dt : 0;
+  if (slowT > 1.6 && coarse < 3) { coarseOf[stage] = coarse + 1; setCoarse(coarse + 1); } else if (fastT > 6 && (backs[stage] || 0) < 3) { backs[stage] = (backs[stage] || 0) + 1; coarseOf[stage] = coarse - 1; setCoarse(coarse - 1); }
+}
+const repace = () => { const k = coarseOf[stage] || 0; slowT = fastT = 0; workT = 6; if (k !== coarse) setCoarse(k); };
 let VW = null, stamp = 0; const vis = new Int32Array(NN); // 이번 화면에서 광선이 지나간 칸
 const hT = new Int32Array(8), hD = new Float32Array(8), hU = new Int32Array(8), hL = new Float32Array(8);
-function render(cam) {
-  const { x: px, y: py, a, z: cz, hor, flash } = cam, dirx = cos(a), diry = sin(a), pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw, gl = cam.gl;
-  cam.dx = dirx; cam.dy = diry; VW = cam; vis[(py | 0) * N + (px | 0)] = ++stamp;
-  // 조명
-  if (stage === 6) { const R = 43 * LS, X0 = max(0, (px * LS | 0) - R), X1 = min(LN, (px * LS | 0) + R), Y1 = min(LN, (py * LS | 0) + R); for (let y = max(0, (py * LS | 0) - R); y < Y1; y++) lm.set(lmS.subarray(y * LN + X0, y * LN + X1), y * LN + X0); } else lm.set(lmS); // 넓은 마트는 보이는 곳만
-  if (stage === 4) return seaScene(cam, dirx, diry); for (const l of lamps) if (l.kind === 1 && l.v > .02 && abs(l.x - px) < 30 && abs(l.y - py) < 30) addLamp(lm, l, l.v);
-  for (const { l, t } of G.glow) addLamp(lm, l, t < .6 ? .5 + 2.2 * (1 - t / .6) : (.34 + .16 * sin(t * 23) * sin(t * 9)) * clamp((16 - t) / 6));
-  for (const e of G.en) if (e.k === 1 && e.hp > 0 && hypot(e.x - px, e.y - py) < 16) { const R = 2.3, f = .5 + .25 * sin(e.an * 9), x0 = max(0, (e.x - R) * LS | 0), x1 = min(LN - 1, (e.x + R) * LS | 0), y0 = max(0, (e.y - R) * LS | 0), y1 = min(LN - 1, (e.y + R) * LS | 0); for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const q = hypot((i + .5) / LS - e.x, (j + .5) / LS - e.y); if (q < R) lm[j * LN + i] += f * (1 - q / R); } }
-  flameLight();
-  const LK = LOOK[stage], att = d => 1 / (1 + LK.att * d * d), fl = d => flash * .85 / (1 + .05 * d * d) + LK.near / (1 + LK.reach * d * d), wet = stage === 2 || stage === 7, tm = G.t;
-  zb.fill(1e9); if (wet) pb.fill(0);
-  if (stage === 6) martBack(cam, dirx, diry, fl); else if (stage === 5) woodsBack(cam, dirx, diry, fl); else {
-  // 1) 광선으로 벽 찾기
+function wallPass(cam, dirx, diry, plx, ply, att, fl) { // 광선으로 벽 찾기
+  const px = cam.x, py = cam.y, cz = cam.z, hor = cam.hor, gl = cam.gl;
   for (let x = 0; x < W; x++) {
     const k = (x + .5) / W * 2 - 1, rx = dirx + plx * k, ry = diry + ply * k; let cx = px | 0, cy = py | 0, prev = grid[cy * N + cx]; const sx = rx > 0 ? 1 : -1, sy = ry > 0 ? 1 : -1, ax = min(1e9, abs(1 / rx)), ay = min(1e9, abs(1 / ry));
     let tx = (sx > 0 ? cx + 1 - px : px - cx) * ax, ty = (sy > 0 ? cy + 1 - py : py - cy) * ay, n = 0;
@@ -923,26 +926,52 @@ function render(cam) {
       for (let y = ys, o = ys * W + x; y < ye; y++, o += W, v += st) { const c = tex[uo + (v | 0)]; if (!c) continue; const l = L + BAY[(x & 3) + ((y & 3) << 2)] | 0; out[o] = cmap[(l > LV ? LV : l) * 256 + c]; zb[o] = d; }
     }
   }
-  // 2) 바닥과 천장
+}
+function floorPass(cam, dirx, diry, plx, ply, att, fl, wet) { // 바닥과 천장
+  const hor = cam.hor, cz = cam.z, W1 = 1 - 1 / W, w1 = G.t * 228.2, w2 = -G.t * 179.3, foul = stage === 7;
   for (let y = 0; y < H; y++) {
     const fr = y + .5 > hor, d = fr ? cz * focal / (y + .5 - hor) : (HC - cz) * focal / (hor - y - .5); if (d > 60) continue;
-    let wx = px + d * (dirx - plx * (1 - 1 / W)), wy = py + d * (diry - ply * (1 - 1 / W)); const ix = d * plx * 2 / W, iy = d * ply * 2 / W, A = att(d) * gl * LV * (fr ? 1 : .93), F = fl(d) * LV, br = (y & 3) << 2;
-    for (let x = 0, o = y * W; x < W; x++, o++, wx += ix, wy += iy) {
-      if (zb[o] < 1e8 || (fr ? y < botY[x] : y >= topY[x])) continue; const c = (wy | 0) * N + (wx | 0), li = (wy * LS | 0) * LN + (wx * LS | 0); let p;
-      if (fr) {
-        if (stage === 7 && canal[c]) { out[o] = foulWater(x, y, o, d, wx, wy, px, py, cz, hor, A, F, tm); continue; }
-        const t = floorT[c], ti = ((wy * 32 & 31) << 5) + (wx * 32 & 31); p = t ? t[ti] : LK.floor[((wy * 32 & 63) << 6) + (wx * 32 & 63)];
-        if (wet && wetT[c] && wetT[c][ti]) { // 물웅덩이: 반사된 시선이 닿는 벽이나 천장의 화면 위치를 찾아 비춘다
-          const rp = sin(wx * 9 + tm * 1.4) * sin(wy * 11 - tm * 1.1) * 2.2 / (1 + d * .16), q = clamp(x + rp | 0, 0, W - 1), D = colD[q], zr = cz * (D - d) / d, yr = clamp((zr < HC ? hor + (cz - max(0, zr)) * focal / D : hor - (HC - cz) * focal / (d * (1 + HC / cz))) + rp * .5 | 0, 0, y - 1), m = out[yr * W + q]; let l = (lm[li] || 0) * A + F | 0; if (l > LV) l = LV;
-          out[o] = (0xff000000 | (m >>> 1 & 0x7f7f7f) + (m >>> 2 & 0x3f3f3f) + (cmap[l * 256 + p] >>> 2 & 0x3f3f3f)) >>> 0; pb[o] = 1; continue;
-        }
-      }
-      else { const q = lampAt[c], lp = q ? lamps[q - 1] : null, t = q ? (lp.kind < 2 && lp.v * gl > .3 ? lp.on || LK.on : lp.off || LK.off) : ceilC[c] || LK.ceil; p = t[((wy * 32 & 31) << 5) + (wx * 32 & 31)]; }
-      let l = (lm[li] || 0) * A + F + BAY[(x & 3) + br] | 0; if (l > LV) l = LV; out[o] = cmap[l * 256 + (p || 1)];
-    }
+    const wx = cam.x + d * (dirx - plx * W1), wy = cam.y + d * (diry - ply * W1), ix = d * plx * 2 / W, iy = d * ply * 2 / W, A = att(d) * cam.gl * LV, F = fl(d) * LV;
+    if (!fr) ceilRow(y, wx, wy, ix, iy, A * .93, F, cam.gl, LOOK[stage]); else if (wet) wetRow(y, d, wx, wy, ix, iy, A, F, cam, LOOK[stage].floor, w1, w2, foul); else floorRow(y, wx, wy, ix, iy, A, F, LOOK[stage].floor);
   }
+}
+function floorRow(y, wx, wy, ix, iy, A, F, tex) {
+  const br = (y & 3) << 2, w = W; for (let x = 0, o = y * w; x < w; x++, o++, wx += ix, wy += iy) {
+    if (zb[o] < 1e8 || y < botY[x]) continue; const t = floorT[(wy | 0) * N + (wx | 0)], p = t ? t[((wy * 32 & 31) << 5) + (wx * 32 & 31)] : tex[((wy * 32 & 63) << 6) + (wx * 32 & 63)]; let l = (lm[(wy * LS | 0) * LN + (wx * LS | 0)] || 0) * A + F + BAY[(x & 3) + br] | 0; if (l > LV) l = LV; out[o] = cmap[l * 256 + (p || 1)];
   }
-  for (const k of G.cars) { const d = (k.x - px) * dirx + (k.y - py) * diry; if (d > -2.2 && d < 36) { if (!k.seen && d > 0 && d < 15 && clearLine(px, py, k.x, k.y)) k.seen = true; if (wet && d < 16) drawCar(k, cam, dirx, diry, att, fl, true); drawCar(k, cam, dirx, diry, att, fl, false); } }
+}
+function ceilRow(y, wx, wy, ix, iy, A, F, gl, LK) {
+  const br = (y & 3) << 2, w = W; for (let x = 0, o = y * w; x < w; x++, o++, wx += ix, wy += iy) {
+    if (zb[o] < 1e8 || y >= topY[x]) continue; const c = (wy | 0) * N + (wx | 0), q = lampAt[c], p = (q ? lampTex(lamps[q - 1], gl, LK) : ceilC[c] || LK.ceil)[((wy * 32 & 31) << 5) + (wx * 32 & 31)]; let l = (lm[(wy * LS | 0) * LN + (wx * LS | 0)] || 0) * A + F + BAY[(x & 3) + br] | 0; if (l > LV) l = LV; out[o] = cmap[l * 256 + (p || 1)];
+  }
+}
+const lampTex = (lp, gl, LK) => lp.kind < 2 && lp.v * gl > .3 ? lp.on || LK.on : lp.off || LK.off;
+function wetRow(y, d, wx, wy, ix, iy, A, F, cam, tex, w1, w2, foul) { // 물웅덩이와 폐수가 있는 바닥
+  const br = (y & 3) << 2, w = W, cz = cam.z, hor = cam.hor, rk = 2.2 / (1 + d * .16); for (let x = 0, o = y * w; x < w; x++, o++, wx += ix, wy += iy) {
+    if (zb[o] < 1e8 || y < botY[x]) continue; const c = (wy | 0) * N + (wx | 0); if (foul && canal[c]) { out[o] = foulWater(x, y, o, d, wx, wy, cam.x, cam.y, cz, hor, A, F, G.t); continue; }
+    const t = floorT[c], ti = ((wy * 32 & 31) << 5) + (wx * 32 & 31), p = t ? t[ti] : tex[((wy * 32 & 63) << 6) + (wx * 32 & 63)], L = (lm[(wy * LS | 0) * LN + (wx * LS | 0)] || 0) * A + F, wt = wetT[c]; if (wt && wt[ti]) { out[o] = mirror(x, y, d, SN[wx * 1466.8 + w1 & 1023] * SN[wy * 1792.7 + w2 & 1023] * rk, p, L, cz, hor); pb[o] = 1; continue; }
+    let l = L + BAY[(x & 3) + br] | 0; if (l > LV) l = LV; out[o] = cmap[l * 256 + (p || 1)];
+  }
+}
+function mirror(x, y, d, rp, p, L, cz, hor) { // 물웅덩이: 반사된 시선이 닿는 벽이나 천장의 화면 위치를 찾아 비춘다
+  let q = x + rp | 0; if (q < 0) q = 0; else if (q >= W) q = W - 1; const D = colD[q], zr = cz * (D - d) / d; let yr = (zr < HC ? hor + (cz - (zr > 0 ? zr : 0)) * focal / D : hor - (HC - cz) * focal / (d * (1 + HC / cz))) + rp * .5 | 0; if (yr > y - 1) yr = y - 1; if (yr < 0) yr = 0;
+  const m = out[yr * W + q] | 0, l = L | 0; return (0xff000000 | (m >>> 1 & 0x7f7f7f) + (m >>> 2 & 0x3f3f3f) + (cmap[(l > LV ? LV : l) * 256 + p] >>> 2 & 0x3f3f3f)) >>> 0;
+}
+function render(cam) {
+  const { x: px, y: py, a, z: cz, hor, flash } = cam, dirx = cos(a), diry = sin(a), pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw, gl = cam.gl;
+  cam.dx = dirx; cam.dy = diry; VW = cam; vis[(py | 0) * N + (px | 0)] = ++stamp;
+  // 조명
+  { const src = stage === 5 ? woodLight() : lmS, R = (stage === 6 ? 43 : 48) * LS, X0 = max(0, (px * LS | 0) - R), X1 = min(LN, (px * LS | 0) + R), Y1 = min(LN, (py * LS | 0) + R); for (let y = max(0, (py * LS | 0) - R); y < Y1; y++) lm.set(src.subarray(y * LN + X0, y * LN + X1), y * LN + X0); }
+  if (stage === 4) return seaScene(cam, dirx, diry); for (const l of lamps) if (l.kind === 1 && l.v > .02 && abs(l.x - px) < 30 && abs(l.y - py) < 30) addLamp(lm, l, l.v);
+  for (const { l, t } of G.glow) addLamp(lm, l, t < .6 ? .5 + 2.2 * (1 - t / .6) : (.34 + .16 * sin(t * 23) * sin(t * 9)) * clamp((16 - t) / 6));
+  for (const e of G.en) if (e.k === 1 && e.hp > 0 && hypot(e.x - px, e.y - py) < 16) { const R = 2.3, f = .5 + .25 * sin(e.an * 9), x0 = max(0, (e.x - R) * LS | 0), x1 = min(LN - 1, (e.x + R) * LS | 0), y0 = max(0, (e.y - R) * LS | 0), y1 = min(LN - 1, (e.y + R) * LS | 0); for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const q = hypot((i + .5) / LS - e.x, (j + .5) / LS - e.y); if (q < R) lm[j * LN + i] += f * (1 - q / R); } }
+  flameLight();
+  const LK = LOOK[stage], att = d => 1 / (1 + LK.att * d * d), fl = d => flash * .85 / (1 + .05 * d * d) + LK.near / (1 + LK.reach * d * d), wet = stage === 2 || stage === 7, tm = G.t;
+  zb.fill(1e9); if (wet) pb.fill(0);
+  if (stage === 6) martBack(cam, dirx, diry, fl); else if (stage === 5) woodsBack(cam, dirx, diry, fl); else {
+  wallPass(cam, dirx, diry, plx, ply, att, fl); floorPass(cam, dirx, diry, plx, ply, att, fl, wet);
+  }
+  if (G.cars.length) { const cl = []; for (const k of G.cars) { const d = (k.x - px) * dirx + (k.y - py) * diry; if (d > -2.2 && d < 36) { cl.push([k, d]); if (!k.seen && d > 0 && d < 15 && clearLine(px, py, k.x, k.y)) k.seen = true; } } cl.sort((a, b) => a[1] - b[1]); if (wet) for (let i = cl.length - 1; i >= 0; i--) if (cl[i][1] < 16) drawCar(cl[i][0], cam, dirx, diry, att, fl, true); for (const [k] of cl) drawCar(k, cam, dirx, diry, att, fl, false); }
   if (stage === 6) for (const f of G.deco) { const dx = f.x - px, dy = f.y - py, d = dx * dirx + dy * diry; if (d > -1.5 && d < 30) drawMesh(f, cam, dirx, diry, min(1.1, lm[(f.y * LS | 0) * LN + (f.x * LS | 0)] || 0) * LV); }
   if (withFu()) for (const f of G.near) { const dx = f.x - px, dy = f.y - py, d = dx * dirx + dy * diry; if (d > -1.2 && d < 24) drawMesh(f, cam, dirx, diry, (min(1.1, lm[(f.y * LS | 0) * LN + (f.x * LS | 0)] || 0) * gl * att(d) + fl(max(.4, d))) * LV); }
   // 3) 적·아이템·입자
@@ -1022,23 +1051,25 @@ function carPaint(k, x, y, z, c) {
   else { if (k < 8 && c.hp < CARS.hp * .45 && x > .5 && vnoise(x * 40 + 90, y * 40 + 90, 9) > .45) cT *= .4; for (const h of c.holes) { const d = (x - h[0]) ** 2 + (y - h[1]) ** 2 + (z - h[2]) ** 2; if (d < .0055) { if (d < .0024) { cR = 'steel'; cT = 0; } else { cR = 'grey'; cT = .8; } } } }
   cT += n * .05;
 }
+function carTri(A, B, D, f, c, mir, sh, hot, gl, att, fl) {
+      const ar = (B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]); if (abs(ar) < 1e-6) return; const x0 = max(0, floor(min(A[0], B[0], D[0]))), x1 = min(W - 1, ceil(max(A[0], B[0], D[0]))), y0 = max(0, floor(min(A[1], B[1], D[1]))), y1 = min(H - 1, ceil(max(A[1], B[1], D[1])));
+      const bx = (D[1] - A[1]) / ar, by = -(D[0] - A[0]) / ar, ex2 = -(B[1] - A[1]) / ar, ey2 = (B[0] - A[0]) / ar;
+      for (let y = y0; y <= y1; y++) { const b0 = (x0 + .5 - A[0]) * bx + (y + .5 - A[1]) * by, d0 = (x0 + .5 - A[0]) * ex2 + (y + .5 - A[1]) * ey2; span(b0, d0, bx, ex2, x1 - x0); for (let i = sA, x = x0 + i, o = y * W + x, e = sB; i <= e; i++, x++, o++) {
+        if (mir && !pb[o]) continue; const b = b0 + bx * i, d = d0 + ex2 * i, a = 1 - b - d;
+        const dp = 1 / (a * A[2] + b * B[2] + d * D[2]); if (!mir && dp >= zb[o]) continue; carPaint(f.k, (a * A[3] + b * B[3] + d * D[3]) * dp, (a * A[4] + b * B[4] + d * D[4]) * dp, (a * A[5] + b * B[5] + d * D[5]) * dp, c);
+        const br = BAY[(x & 3) + ((y & 3) << 2)], bb = base[cR], bs = bb[0], bn = bb[1], ix = bs + clamp(round(clamp(cT * (cR === 'fire' ? 1 : sh) + hot) * (bn - 1) + (br - .5) * .9), 0, bn - 1), l = (min(1.12, (a * A[6] + b * B[6] + d * D[6]) * dp) * gl * att(dp) + fl(dp)) * LV + br | 0, v = cmap[clamp(l, 0, LV) * 256 + ix];
+        if (mir) out[o] = (0xff000000 | (v >>> 1 & 0x7f7f7f) + (out[o] >>> 2 & 0x3f3f3f)) >>> 0; else { out[o] = v; zb[o] = dp; }
+      } }
+}
 function drawCar(c, cam, dirx, diry, att, fl, mir) {
   const { x: px, y: py, z: cz, hor, gl } = cam, [ex, ey] = toCar(c, px, py), ez = mir ? -cz : cz, sg = mir ? -1 : 1, fs = [];
   for (const f of CAR) { const q = f.p[0]; if ((ex - q[0]) * f.n[0] + (ey - q[1]) * f.n[1] + (ez - q[2]) * f.n[2] <= 0) continue; const wx = c.x + f.m[0] * c.c - f.m[1] * c.s, wy = c.y + f.m[0] * c.s + f.m[1] * c.c; fs.push([f, (wx - px) * dirx + (wy - py) * diry]); }
-  if (mir) fs.sort((a, b) => b[1] - a[1]);
+  fs.sort((a, b) => mir ? b[1] - a[1] : a[1] - b[1]);
   for (const [f] of fs) {
     let P = f.p.map(([x, y, z]) => { const wx = c.x + x * c.c - y * c.s, wy = c.y + x * c.s + y * c.c, dx = wx - px, dy = wy - py; return [dx * dirx + dy * diry, -dx * diry + dy * dirx, x, y, z, lm[(wy * LS | 0) * LN + (wx * LS | 0)] || 0]; });
     if (P.some(p => p[0] < .08)) { const Q = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; if (a[0] >= .08) Q.push(a); if (a[0] >= .08 !== b[0] >= .08) { const t = (.08 - a[0]) / (b[0] - a[0]); Q.push(a.map((v, j) => v + (b[j] - v) * t)); } } P = Q; } if (P.length < 3) continue;
     const V = P.map(p => [W / 2 + p[1] * focal / p[0], hor + (cz - sg * p[4]) * focal / p[0], 1 / p[0], ...p.slice(2).map(v => v / p[0])]), sh = .5 + .42 * max(0, f.n[2]) + .1 * abs(f.n[1]) + (f.n[2] < -.2 ? -.2 : 0), hot = c.hitT ? .25 : 0;
-    for (let t = 1; t < V.length - 1; t++) {
-      const A = V[0], B = V[t], D = V[t + 1], ar = (B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]); if (abs(ar) < 1e-6) continue; const x0 = max(0, floor(min(A[0], B[0], D[0]))), x1 = min(W - 1, ceil(max(A[0], B[0], D[0]))), y0 = max(0, floor(min(A[1], B[1], D[1]))), y1 = min(H - 1, ceil(max(A[1], B[1], D[1])));
-      for (let y = y0; y <= y1; y++) for (let x = x0, o = y * W + x0; x <= x1; x++, o++) {
-        if (mir && !pb[o]) continue; const X = x + .5, Y = y + .5, b = ((X - A[0]) * (D[1] - A[1]) - (Y - A[1]) * (D[0] - A[0])) / ar, d = ((B[0] - A[0]) * (Y - A[1]) - (B[1] - A[1]) * (X - A[0])) / ar, a = 1 - b - d; if (a < 0 || b < 0 || d < 0) continue;
-        const dp = 1 / (a * A[2] + b * B[2] + d * D[2]); if (!mir && dp >= zb[o]) continue; carPaint(f.k, (a * A[3] + b * B[3] + d * D[3]) * dp, (a * A[4] + b * B[4] + d * D[4]) * dp, (a * A[5] + b * B[5] + d * D[5]) * dp, c);
-        const br = BAY[(x & 3) + ((y & 3) << 2)], [bs, bn] = base[cR], ix = bs + clamp(round(clamp(cT * (cR === 'fire' ? 1 : sh) + hot) * (bn - 1) + (br - .5) * .9), 0, bn - 1), l = (min(1.12, (a * A[6] + b * B[6] + d * D[6]) * dp) * gl * att(dp) + fl(dp)) * LV + br | 0, v = cmap[clamp(l, 0, LV) * 256 + ix];
-        if (mir) out[o] = (0xff000000 | (v >>> 1 & 0x7f7f7f) + (out[o] >>> 2 & 0x3f3f3f)) >>> 0; else { out[o] = v; zb[o] = dp; }
-      }
-    }
+    for (let t = 1; t < V.length - 1; t++) carTri(V[0], V[t], V[t + 1], f, c, mir, sh, hot, gl, att, fl);
   }
 }
 function blit(sp, x, y, l = LV) { x = round(x); y = round(y); for (let j = max(0, -y); j < sp.h && y + j < H; j++) for (let i = max(0, -x); i < sp.w && x + i < W; i++) { const c = sp.d[j * sp.w + i]; if (c) out[(y + j) * W + x + i] = cmap[l * 256 + c]; } }
@@ -1129,7 +1160,7 @@ const snd = () => { $('sound').textContent = sfx.on ? '소리 끄기' : '소리 
 if (matchMedia('(pointer:coarse)').matches) useTouch();
 let last = 0;
 function loop(now) {
-  requestAnimationFrame(loop); const dt = min(.05, (now - last) / 1000 || 0); last = now;
+  requestAnimationFrame(loop); if (now > last && now - last < (mode === 'title' ? 30 : 10.5)) return; const dt = min(.05, (now - last) / 1000 || 0); last = now; /* 120·144Hz 화면에서도 60~72번만 그린다 */
   if (net.on) net.frame(dt); if (msgT > 0 && (mode === 'play' || net.on) && (msgT -= dt) <= 0) $('msg').classList.remove('on');
   if (mode === 'play' || net.on && mode === 'pause') { const w0 = performance.now(); update(dt); if (mode !== 'card') draw(); pace(performance.now() - w0, dt); } else if (mode === 'title') { for (const l of lamps) if (l.kind === 1 && (l.t -= dt) < 0) { l.v = l.v > .5 ? .1 : 1; l.t = l.v > .5 ? rr(.1, 3) : rr(.03, .15); } G.t += dt; draw(); G.t = 0; }
 }

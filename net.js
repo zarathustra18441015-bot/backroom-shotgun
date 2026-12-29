@@ -73,7 +73,12 @@ const net = (() => {
   }
 
   /* ===== 이어 그리기: 소식이 들쭉날쭉 와도 보낸 쪽의 시계에 맞춰 조금 늦게 그리면 매끄럽다 ===== */
-  function clockIn(m, tm) { const t = now(); if (typeof tm !== 'number' || !isFinite(tm)) tm = t; const off = t - tm; if (m.off === undefined || abs(off - m.off) > 4000) { m.off = off; m.jit = 20; m.dly = 110; } else { m.off = off < m.off ? off : m.off + min((off - m.off) * .03, 3); m.jit += (off - m.off - m.jit) * .08; } const want = clamp((api?.tick || MP.tick) * 1.5 + m.jit * 1.6, 75, 260); m.dly += (want - m.dly) * .05; m.tm = tm; }
+  function clockIn(m, tm) {
+    const t = now(); if (typeof tm !== 'number' || !isFinite(tm)) { if (m.off === undefined) { m.off = 0; m.jit = 20; m.dly = 110; m.tm = t; m.raw = true; } return; }
+    const off = t - tm; if (m.off === undefined || m.raw || abs(off - m.off) > 4000) { m.off = off; m.jit = 20; m.dly = 110; m.raw = false; m.low = off; m.cnt = 0; } else { m.off = off < m.off ? off : m.off + min((off - m.off) * .03, 3); m.jit += (min(off - m.off, 400) - m.jit) * .08; }
+    m.low = min(m.low, off); if (++m.cnt >= 16) { if (m.low - m.off > 70) { m.off = m.low; m.jit = 40; } m.low = 1e15; m.cnt = 0; } /* 최근 소식이 모두 늦었다면 시계가 어긋난 것이다 */
+    const want = clamp((api?.tick || MP.tick) * 1.5 + m.jit * 1.6, 75, 260); m.dly += (want - m.dly) * .05; m.tm = tm;
+  }
   const put = (B, t, x, y, z, a) => { const l = B[B.length - 1]; if (l && t <= l.t) return; if (l && t - l.t > 420) B.push({ t: t - 260, x: l.x, y: l.y, z: l.z, a: l.a }); B.push({ t, x, y, z, a }); if (B.length > 10) B.splice(0, B.length - 10); };
   const S1 = { x: 0, y: 0, z: 0, a: 0 }; function sample(B, T) { // 시각 T의 자리. 소식이 늦으면 잠깐은 가던 대로 이어 간다
     const n = B.length, l = B[n - 1]; if (n < 2 || T <= B[0].t) { const b = n < 2 ? l : B[0]; S1.x = b.x; S1.y = b.y; S1.z = b.z; S1.a = b.a; return S1; } let i = n - 1; while (i > 1 && B[i - 1].t > T) i--; const p = B[i - 1], q = B[i], u = T <= q.t ? (T - p.t) / (q.t - p.t) : 1 + min(T - q.t, 110) / max(40, q.t - p.t); S1.x = p.x + (q.x - p.x) * u; S1.y = p.y + (q.y - p.y) * u; S1.z = p.z + (q.z - p.z) * u; S1.a = p.a + wrap(q.a - p.a) * min(u, 1.3); return S1;
@@ -209,7 +214,7 @@ const net = (() => {
     say(st > 1 ? HELLO[st] : touch ? '왼쪽을 밀어 앞으로 가자. 샷건은 한 사람에 하나씩 있다.' : '앞에 샷건이 있다. 한 사람에 하나씩 주울 수 있다.', 5); hud(true);
   }
   function toLobby() { status = 0; self.eye = null; self.downed = false; body = null; ask = null; mode = 'title'; self.open = true; sfx.flame(false); if (document.pointerLockElement) document.exitPointerLock(); $('squad').hidden = $('ask').hidden = true; $('marks').replaceChildren(); marks.length = 0; document.body.classList.remove('mp'); show('lobby'); view('room'); }
-  function arrive() { ids = new Map(G.en.map(e => [e.id, e])); dead.clear(); hits.clear(); runKey = self.g[0] * 100 + stage; spot = stage; status = mode === 'card' ? 4 : 1; body = null; self.eye = null; self.downed = false; document.body.classList.toggle('dusk', stage === 5); for (const m of mates.values()) m.asked = m.askT = 0; need = list().some(m => same(m) && m.status === 1) ? runKey : 0; needT = now(); needMax = 0; tick(true); }
+  function arrive() { ids = new Map(G.en.map(e => [e.id, e])); dead.clear(); hits.clear(); runKey = self.g[0] * 100 + stage; spot = stage; status = mode === 'card' ? 4 : 1; body = null; self.eye = null; self.downed = false; document.body.classList.toggle('dusk', stage === 5 || stage === 3); for (const m of mates.values()) m.asked = m.askT = 0; need = list().some(m => same(m) && m.status === 1) ? runKey : 0; needT = now(); needMax = 0; tick(true); }
   function leaveMap() { flush(); handAll(); tick(true); ask = null; $('ask').hidden = true; status = 4; self.eye = null; }
   function escape() { flush(); handAll(); status = 3; self.eye = null; body = null; ask = null; mode = 'end'; sfx.flame(false); sfx.win(); if (document.pointerLockElement) document.exitPointerLock(); tick(true); show('away'); hud(true); }
   function watch(dt) { // 쓰러진 뒤에는 같은 맵에 있는 팀원의 눈으로 지켜본다

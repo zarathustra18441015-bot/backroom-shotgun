@@ -305,13 +305,13 @@ function martBack(cam, dirx, diry, fl) {
 }
 function mistPass(cam, dirx, diry) { // 천장을 채운 흰 안개
   const { x: px, y: py, z: cz, hor, flash } = cam, pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw, tm = G.t; G.lz = (G.lz ?? .9) + ((lmS[(G.y * LS | 0) * LN + (G.x * LS | 0)] || .9) - (G.lz ?? .9)) * .04; const b = lerp(.74, 1, clamp((G.lz - .4) / .5)), lo = [170 * b, 175 * b, 181 * b], hi = [216 * b, 220 * b, 225 * b], gr = [150 * b, 153 * b, 158 * b], k0 = MART.fog * 128;
-  for (let x = 0; x < W; x++) {
-    const k = (x + .5) / W * 2 - 1, rx = dirx + plx * k, ry = diry + ply * k, yaw = cam.a + Math.atan(k * pw), q1 = yaw * 30 + tm * 1.1, i1 = floor(q1), row = ((tm * .6 | 0) & 127) << 7, dn = k0 * (.8 + .42 * lerp(WN[(i1 & 127) + row], WN[(i1 + 1 & 127) + row], q1 - i1));
-    for (let y = 0, o = x; y < H; y++, o += W) {
-      const q = hor - y - .5; let z = zb[o], r, g, u; if (q > 0) { const t = min(1, q / (H * .5)), s = t * (2 - t); r = lo[0] + (hi[0] - lo[0]) * s; g = lo[1] + (hi[1] - lo[1]) * s; u = lo[2] + (hi[2] - lo[2]) * s; const dc = (MART.ceil - cz) * focal / q; if (dc < 34 && dc < z) { const X = (px + rx * dc) / 5, Y = (py + ry * dc) / 7, fx = abs(X - floor(X) - .5), fy = abs(Y - floor(Y) - .5), w = .05 + dc * .004; if (fx < w * 3 && fy < .4) { const e = (1 - fx / (w * 3)) * min(1, (.4 - fy) * 9) * Math.exp(-dc * .075) * 74 * b; r += e; g += e; u += e; } } } else { if (z > 1e8) z = cz * focal / -q; const t = min(1, -q / (H * .3)); r = lo[0] + (gr[0] - lo[0]) * t; g = lo[1] + (gr[1] - lo[1]) * t; u = lo[2] + (gr[2] - lo[2]) * t; }
-      let f = z > 60 ? 0 : EXP[min(1023, z * dn) | 0]; if (q > 0 && f) { const zh = cz + q * z / focal; if (zh > 2.3) f *= Math.exp((2.3 - zh) * .5); } const i = 1 - f, c = f ? out[o] : 0, di = (BAY[(x & 3) + ((y & 3) << 2)] - .5) * 7; let R = (c & 255) * f + r * i + di, Q = (c >> 8 & 255) * f + g * i + di, U = (c >> 16 & 255) * f + u * i + di; if (flash > .05) { const h = flash * 26 * i * Math.exp(-z * .1); R += h * 1.4; Q += h; U += h * .5; }
+  const FC = fogCols(4), Dn = FC[0], RX = FC[1], RY = FC[2], row = ((tm * .6 | 0) & 127) << 7, fl = flash > .05; for (let x = 0; x < W; x++) { const k = (x + .5) / W * 2 - 1, q1 = (cam.a + Math.atan(k * pw)) * 30 + tm * 1.1, i1 = floor(q1); RX[x] = dirx + plx * k; RY[x] = diry + ply * k; Dn[x] = k0 * (.8 + .42 * lerp(WN[(i1 & 127) + row], WN[(i1 + 1 & 127) + row], q1 - i1)); }
+  for (let y = 0, o = 0; y < H; y++) {
+    const q = hor - y - .5, sky = q > 0, t = sky ? min(1, q / (H * .5)) : min(1, -q / (H * .3)), s = sky ? t * (2 - t) : t, E = sky ? hi : gr, r0 = lo[0] + (E[0] - lo[0]) * s, g0 = lo[1] + (E[1] - lo[1]) * s, u0 = lo[2] + (E[2] - lo[2]) * s, gz = sky ? 1e9 : cz * focal / -q, br = (y & 3) << 2, dc = sky ? (MART.ceil - cz) * focal / q : 1e9, lit = dc < 34, w = .05 + dc * .004, le = lit ? Math.exp(-dc * .075) * 74 * b : 0, qf = sky ? q / focal : 0;
+    for (let x = 0; x < W; x++, o++) {
+      let z = zb[o], r = r0, g = g0, u = u0; if (z > 1e8) z = gz; if (lit && dc < z) { const X = (px + RX[x] * dc) / 5, fx = abs(X - floor(X) - .5); if (fx < w * 3) { const Y = (py + RY[x] * dc) / 7, fy = abs(Y - floor(Y) - .5); if (fy < .4) { const e = (1 - fx / (w * 3)) * min(1, (.4 - fy) * 9) * le; r += e; g += e; u += e; } } }
+      const di = (BAY[(x & 3) + br] - .5) * 7; let f = 0, R = r + di, Q = g + di, U = u + di; if (z <= 60) { const k = z * Dn[x] | 0; f = EXP[k > 1023 ? 1023 : k]; if (sky) { const zh = (cz + qf * z - 2.3) * 64; if (zh > 0) f *= EXP[zh > 1023 ? 1023 : zh | 0]; } const c = out[o]; R += ((c & 255) - r) * f; Q += ((c >> 8 & 255) - g) * f; U += ((c >> 16 & 255) - u) * f; } if (fl) { const h = flash * 26 * (1 - f) * Math.exp(-z * .1); R += h * 1.4; Q += h; U += h * .5; }
       out[o] = (0xff000000 | (U > 255 ? 255 : U < 0 ? 0 : U) << 16 | (Q > 255 ? 255 : Q < 0 ? 0 : Q) << 8 | (R > 255 ? 255 : R < 0 ? 0 : R)) >>> 0;
     }
   }
 }
-

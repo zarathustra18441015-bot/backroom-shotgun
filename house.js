@@ -255,6 +255,12 @@ function wormDraw(e, i, d, l) { // 납작한 마디 하나: 폭이 길이보다 
 }
 
 /* ===== 다각형 그리기 ===== */
+let sA = 0, sB = -1; // 가로줄에서 세모 안쪽이 시작하고 끝나는 칸
+function span(b, d, bx, dx, n) { // b + bx·i, d + dx·i, 1 - 둘의 합이 모두 0 이상인 i의 범위
+  const e = 1e-4; let lo = 0, hi = n, v = b + e; if (bx > 1e-9) lo = max(lo, -v / bx); else if (bx < -1e-9) hi = min(hi, -v / bx); else if (v < 0) hi = -1;
+  v = d + e; if (dx > 1e-9) lo = max(lo, -v / dx); else if (dx < -1e-9) hi = min(hi, -v / dx); else if (v < 0) hi = -1;
+  v = 1 + e - b - d; const q = -bx - dx; if (q > 1e-9) lo = max(lo, -v / q); else if (q < -1e-9) hi = min(hi, -v / q); else if (v < 0) hi = -1; sA = ceil(lo); sB = floor(hi);
+}
 function drawMesh(f, cam, dirx, diry, lev, sun) {
   if (!sun) { const c = (f.y | 0) * N + (f.x | 0); if (vis[c] !== stamp && vis[c + 1] !== stamp && vis[c - 1] !== stamp && vis[c + N] !== stamp && vis[c - N] !== stamp && vis[c + N + 1] !== stamp && vis[c - N - 1] !== stamp && vis[c + N - 1] !== stamp && vis[c - N + 1] !== stamp) return; }
   const { x: px, y: py, z: cz, hor } = cam, tilt = f.rx || f.ry, c1 = cos(f.rx || 0), s1 = sin(f.rx || 0), c2 = cos(f.ry || 0), s2 = sin(f.ry || 0), pv = f.hh * .45, fz = f.z, fc = f.c, fs = f.s, tr = (p, n) => { let [x, y, z] = p; if (tilt) { if (!n) z -= pv; const y2 = y * c1 - z * s1, z2 = y * s1 + z * c1; y = y2; const x2 = x * c2 + z2 * s2; z = -x * s2 + z2 * c2; x = x2; if (!n) z += pv; } return n ? [x * fc - y * fs, x * fs + y * fc, z] : [f.x + x * fc - y * fs, f.y + x * fs + y * fc, fz + z]; };
@@ -270,28 +276,33 @@ function tri(A, B, D, t, l, dk) {
   const ar = (B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]); if (abs(ar) < 1e-5) return; const iv = 1 / ar, x0 = max(0, floor(min(A[0], B[0], D[0]) - .5)), x1 = min(W - 1, ceil(max(A[0], B[0], D[0]))), y0 = max(0, floor(min(A[1], B[1], D[1]) - .5)), y1 = min(H - 1, ceil(max(A[1], B[1], D[1]))); if (x1 < x0 || y1 < y0) return;
   const bx = (D[1] - A[1]) * iv, by = -(D[0] - A[0]) * iv, dx = -(B[1] - A[1]) * iv, dy = (B[0] - A[0]) * iv, z1 = B[2] - A[2], z2 = D[2] - A[2], u1 = B[3] - A[3], u2 = D[3] - A[3], v1 = B[4] - A[4], v2 = D[4] - A[4], tw = t.w, th = t.h, td = t.d, ink = base.stain[0];
   for (let y = y0; y <= y1; y++) {
-    let b = (x0 + .5 - A[0]) * bx + (y + .5 - A[1]) * by, d = (x0 + .5 - A[0]) * dx + (y + .5 - A[1]) * dy; const br = (y & 3) << 2;
-    for (let x = x0, o = y * W + x0; x <= x1; x++, o++, b += bx, d += dx) {
-      if (b < -1e-4 || d < -1e-4 || b + d > 1.0001) continue; const z = 1 / (A[2] + b * z1 + d * z2); if (z >= zb[o]) continue; let u = (A[3] + b * u1 + d * u2) * z | 0, v = (A[4] + b * v1 + d * v2) * z | 0; if (u < 0) u = 0; else if (u >= tw) u = tw - 1; if (v < 0) v = 0; else if (v >= th) v = th - 1;
+    let b = (x0 + .5 - A[0]) * bx + (y + .5 - A[1]) * by, d = (x0 + .5 - A[0]) * dx + (y + .5 - A[1]) * dy; const br = (y & 3) << 2; span(b, d, bx, dx, x1 - x0); if (sB < sA) continue; b += bx * sA; d += dx * sA;
+    for (let x = x0 + sA, o = y * W + x, e = x0 + sB; x <= e; x++, o++, b += bx, d += dx) {
+      const z = 1 / (A[2] + b * z1 + d * z2); if (z >= zb[o]) continue; let u = (A[3] + b * u1 + d * u2) * z | 0, v = (A[4] + b * v1 + d * v2) * z | 0; if (u < 0) u = 0; else if (u >= tw) u = tw - 1; if (v < 0) v = 0; else if (v >= th) v = th - 1;
       let c = td[v * tw + u]; if (!c) continue; const by4 = BAY[(x & 3) + br]; if (dk && by4 < dk * 1.05) c = ink + (hash(u, v) * 3 | 0); let q = l + by4 | 0; if (q > LV) q = LV; else if (q < 0) q = 0; out[o] = cmap[q * 256 + c]; zb[o] = z;
     }
   }
 }
 
 /* ===== 수면 ===== */
-const WN = new Float32Array(16384), EXP = new Float32Array(1024), RD = new Float32Array(4096); let buf2 = new Uint32Array(1);
+const SN = Float32Array.from({ length: 1024 }, (_, i) => sin(i / 1024 * TAU)), WN = new Float32Array(16384), EXP = new Float32Array(1024), RD = new Float32Array(4096); let buf2 = new Uint32Array(1);
 for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) WN[y * 128 + x] = vnoise(x, y, 16, 128) * .5 + vnoise(x, y, 8, 128) * .32 + vnoise(x + 7, y + 3, 4, 128) * .18; for (let i = 0; i < 1024; i++) EXP[i] = Math.exp(-i / 128);
+let UP = new Int16Array(1); // 이 점이나 그 위로 처음 만나는 물체의 줄(없으면 -1)
 function waterPass(cam, dirx, diry) {
   const { x: px, y: py, z: cz, hor, gl, flash } = cam, tm = G.t, w = G.wl + sin(tm * .9) * .01, h = cz - w, open = stage === 4; if (h < .025) return drown(cam);
   const pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw, LK = LOOK[stage]; for (let y = 0; y < hor && y < H; y++) RD[y] = open ? 1e9 : (HC - cz) * focal / (hor - y - .5);
   const cr = open ? 10 : 50, cg = open ? 44 : 74, cb = open ? 56 : 58, k2 = 2 * h * focal, sunX = open ? W / 2 + Math.tan(clamp(wrap(SUN[0] - cam.a), -1.4, 1.4)) * focal : 0, sunOn = open && abs(wrap(SUN[0] - cam.a)) < 1.35;
+  if (open) { if (UP.length !== W * H) UP = new Int16Array(W * H); for (let x = 0; x < W; x++) UP[x] = zb[x] < 1e8 ? 0 : -1; for (let y = 1, o = W; y < H; y++) for (let x = 0; x < W; x++, o++) UP[o] = zb[o] < 1e8 ? y : UP[o - W]; }
   for (let y = max(0, ceil(hor)); y < H; y++) {
     const yy0 = y + .5 - hor; if (yy0 < .3) continue; const dw = h * focal / yy0; if (!open && dw > 60) continue; const fd = open ? 1e9 : cz * focal / yy0, A = gl / (1 + LK.att * dw * dw), F = (flash * .85 / (1 + .05 * dw * dw) + LK.near / (1 + LK.reach * dw * dw)), amp = (open ? 9 : 5) / (1 + dw * .22), cosg = 1 - h / sqrt(h * h + dw * dw), fr = open ? .07 + .68 * cosg ** 7 : .2 + .42 * cosg ** 2, lim = max(-1, 2 * hor - y - 1), step = 2 + ((y - hor) >> 5), sc = dw > 14 ? .4 : 1;
-    let wx = px + dw * (dirx - plx * (1 - 1 / W)), wy = py + dw * (diry - ply * (1 - 1 / W)); const ix = dw * plx * 2 / W, iy = dw * ply * 2 / W;
+    let wx = px + dw * (dirx - plx * (1 - 1 / W)), wy = py + dw * (diry - ply * (1 - 1 / W)); const ix = dw * plx * 2 / W, iy = dw * ply * 2 / W, t1 = tm * 5, t2 = tm * 3.4, t3 = tm * 2.6, t4 = tm * 3.7, s1 = 15 * sc, s2 = 6 * sc; let ry = -9, rx = 0;
     for (let x = 0, o = y * W; x < W; x++, o++, wx += ix, wy += iy) {
-      const zo = zb[o], s = zo < fd ? zo : fd; if (s <= dw) continue;
-      const n = WN[((wx * 15 * sc + tm * 5 | 0) & 127) + (((wy * 15 * sc - tm * 3.4 | 0) & 127) << 7)] + WN[((wx * 6 * sc - tm * 2.6 | 0) & 127) + (((wy * 6 * sc + tm * 3.7 | 0) & 127) << 7)] - 1; let q = x + n * amp * 2 | 0; if (q < 0) q = 0; else if (q >= W) q = W - 1;
-      let yy = y - 1 + (n * amp | 0); if (yy >= y) yy = y - 1; while (yy > lim) { const b = yy + y + 1 - 2 * hor; if (b <= 0) break; const i = yy * W + q; let z = zb[i]; if (yy < hor && RD[yy] < z) z = RD[yy]; if (z > dw * .97 && k2 / b >= z) break; yy -= step; } if (yy < 0) yy = 0; else if (yy <= lim) yy = max(0, ceil(lim));
+      const zo = zb[o], s = zo < fd ? zo : fd; if (s <= dw) { ry = -9; continue; }
+      const n = WN[((wx * s1 + t1 | 0) & 127) + (((wy * s1 - t2 | 0) & 127) << 7)] + WN[((wx * s2 - t3 | 0) & 127) + (((wy * s2 + t4 | 0) & 127) << 7)] - 1; let q, yy;
+      if (x & 1 && ry >= 0) { yy = ry; q = rx < W - 1 ? rx + 1 : rx; } else {
+        q = x + n * amp * 2 | 0; if (q < 0) q = 0; else if (q >= W) q = W - 1; yy = y - 1 + (n * amp | 0); if (yy >= y) yy = y - 1;
+        while (yy > lim) { if (open && (yy = UP[yy * W + q]) <= lim) { yy = lim; break; } const b = yy + y + 1 - 2 * hor; if (b <= 0) break; const i = yy * W + q; let z = zb[i]; if (yy < hor && RD[yy] < z) z = RD[yy]; if (z > dw * .97 && k2 / b >= z) break; yy -= step; } if (yy < 0) yy = 0; else if (yy <= lim) yy = max(0, ceil(lim)); ry = yy; rx = q;
+      }
       const ri = yy * W + q, r = zb[ri] < dw * .97 ? (open ? 0xffdcdccc : 0xff20241c) : out[ri], c = out[o]; let L = open ? 1 : (lm[(wy * LS | 0) * LN + (wx * LS | 0)] || 0) * A + F; if (L > 1.15) L = 1.15; const dp = s - dw, tr = open && s > 1e8 ? 1 : EXP[min(1023, dp * (open ? 90 : 260)) | 0], a = tr * (1 - fr), m = (1 - tr) * (1 - fr) * L;
       let hi = dp < .05 && dp > 0 ? 38 * L : n > .5 ? (n - .5) * 150 * L : 0; if (sunOn && n > .16) { const g = (x - sunX) / (14 + yy0 * .55); if (g > -2 && g < 2) hi += 235 * (n - .16) * 2.6 * Math.exp(-g * g * 1.6); }
       let R = (c & 255) * a + cr * m + (r & 255) * fr + hi, Gc = (c >> 8 & 255) * a + cg * m + (r >> 8 & 255) * fr + hi, B = (c >> 16 & 255) * a + cb * m + (r >> 16 & 255) * fr + hi; const di = (BAY[(x & 3) + ((y & 3) << 2)] - .5) * 7; R += di; Gc += di; B += di; out[o] = (0xff000000 | (B > 255 ? 255 : B < 0 ? 0 : B) << 16 | (Gc > 255 ? 255 : Gc < 0 ? 0 : Gc) << 8 | (R > 255 ? 255 : R < 0 ? 0 : R)) >>> 0;
@@ -306,12 +317,12 @@ function drown(cam) { // 물속: 일렁이고, 멀수록 탁하게 사라진다
 /* ===== 집 밖: 하늘, 다리, 심연 ===== */
 const SUN = [.2, .36], CY = 50.5, DECK = { x0: 10, x1: 94, hw: 3.3 }; let SKY = null; // 태양의 방향과 높이
 function buildSky() {
-  SKY = new Uint32Array(1024 * 200); const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-  for (let y = 0; y < 200; y++) for (let x = 0; x < 1024; x++) {
+  SKY = new Uint32Array(1024 * 200); const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], n1 = new Float32Array(1024), n2 = new Float32Array(1024), n3 = new Float32Array(1024);
+  for (let y = 0; y < 200; y++) { noiseRow(n1, 0, 0, 1024, y * 3.4, 64, 1024); noiseRow(n2, 0, 0, 1024, y * 3.4 + 90, 32, 1024); noiseRow(n3, 0, 0, 1024, y * 3.4 + 30, 16, 1024); for (let x = 0; x < 1024; x++) {
     const el = y / 200, yaw = x / 1024 * TAU, dy = wrap(yaw - SUN[0]) * .94, r = hypot(dy, el * 1.05 - SUN[1]); let c = el < .16 ? mix3([236, 240, 226], [186, 218, 230], el / .16) : mix3([186, 218, 230], [84, 152, 206], min(1, (el - .16) / .62));
-    const cl = vnoise(x, y * 3.4, 64, 1024) * .55 + vnoise(x, y * 3.4 + 90, 32, 1024) * .3 + vnoise(x, y * 3.4 + 30, 16, 1024) * .15, k = clamp((cl - .55) * 5) * clamp(el * 7) * .75; c = mix3(c, [252, 252, 246], k); c = mix3(c, [255, 250, 224], clamp(.62 * Math.exp(-r * 5) + .5 * Math.exp(-r * 16))); if (r < .062) c = [255, 255, 246];
+    const cl = n1[x] * .55 + n2[x] * .3 + n3[x] * .15, k = clamp((cl - .55) * 5) * clamp(el * 7) * .75; c = mix3(c, [252, 252, 246], k); c = mix3(c, [255, 250, 224], clamp(.62 * Math.exp(-r * 5) + .5 * Math.exp(-r * 16))); if (r < .062) c = [255, 255, 246];
     const d = (BAY[(x & 3) + ((y & 3) << 2)] - .5) * 9; const [R, Gr, B] = c.map(v => clamp(round((v + d) / 7) * 7, 0, 255)); SKY[y * 1024 + x] = (0xff000000 | B << 16 | Gr << 8 | R) >>> 0;
-  }
+  } }
 }
 const deckT = new Uint8Array(4096); for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const al = vnoise(x, y, 16, 64); deckT[y * 64 + x] = x === 0 || x === 32 && y % 3 ? shade('steel', .14) : al > .64 ? shade('floor', .4 + (hash(x, y) - .5) * .2, x, y) : shade('grey', .56 + (hash(x, y) - .5) * .12 + (vnoise(x, y, 8, 64) - .5) * .22, x, y); }
 function inset(x, up) { let k = hash(floor(x / 1.5), up ? 1 : 0, 77) > .8 ? .8 : .08; for (const e of G ? G.eyes : []) if (e.br && (e.y > CY) === up) { const q = abs(x - e.x); if (q < 2.4) k = max(k, 1.45 - q * .3); } return k; } // 부서진 다리 가장자리
@@ -366,19 +377,15 @@ function abyss(cam, act, plx, ply) { // 다리에서 떨어져 물속에서 본 
   } }
 }
 const IRIS = [[206, 150, 40], [96, 150, 176], [120, 142, 78], [170, 54, 40]];
-function seaScene(cam, dirx, diry) {
-  if (!SKY) buildSky(); const { x: px, y: py, z: cz, hor } = cam, tm = G.t, w = G.wl, h = max(.03, cz - w), pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw; zb.fill(1e9);
-  const act = G.eyes.filter(e => { const dx = e.x - px, dy = e.y - py; return dx * dirx + dy * diry > -e.r - 2 && hypot(dx, dy) < 46; }).sort((a, b) => hypot(a.x - px, a.y - py) - hypot(b.x - px, b.y - py)).slice(0, 13);
-  for (const e of act) { const [gx, gy, gz] = e.g, m = hypot(gx, gy) || 1; e.sx = -gy / m; e.sy = gx / m; e.ux = -gz * gx / m; e.uy = -gz * gy / m; e.uz = m; e.reach = e.r + (-e.z) * 1.15; }
-  if (cz < w + .025) return abyss(cam, act, plx, ply);
+function seaRows(px, py, cz, hor, w, h, act, dirx, diry, plx, ply) { // 하늘, 다리, 물속
   for (let x = 0; x < W; x++) {
-    const k = (x + .5) / W * 2 - 1, rx = dirx + plx * k, ry = diry + ply * k, nk = hypot(rx, ry), ux = rx / nk, uy = ry / nk, u = ((atan2(ry, rx) / TAU + 1) % 1 * 1024 | 0) & 1023, iv = 200 / focal / nk;
+    const k = (x + .5) / W * 2 - 1, rx = dirx + plx * k, ry = diry + ply * k, nk = hypot(rx, ry), ux = rx / nk, uy = ry / nk, u = ((atan2(ry, rx) / TAU + 1) % 1 * 1024 | 0) & 1023, iv = 200 / focal / nk, near = act.filter(e => abs((e.x - px) * uy - (e.y - py) * ux) < e.r * 1.02 + .02);
     for (let y = 0, o = x; y < H; y++, o += W) {
       const q = hor - y - .5; if (q > 0) { const v = q * iv | 0; out[o] = SKY[(v > 199 ? 199 : v) * 1024 + u]; continue; }
       const df = cz * focal / -q, fx = px + rx * df, fy = py + ry * df; if (fx > DECK.x0 && fx < DECK.x1 && abs(fy - CY) < DECK.hw && deckAt(fx, fy + (WN[(fx * 20 & 127) + ((fy * 20 & 127) << 7)] - .5) * .5)) { const e = DECK.hw - abs(fy - CY); out[o] = cmap[((e < .16 ? LV * .62 : LV * .86) | 0) * 256 + deckT[((fy * 26 & 63) << 6) + (fx * 26 & 63)]]; zb[o] = df; continue; }
       // 수면에서 꺾여 심연으로 내려가는 시선
       const dw = h * focal / -q, X = px + rx * dw, Y = py + ry * dw, L = dw * nk, si = L / sqrt(L * L + h * h) / 1.33, dz = -sqrt(1 - si * si), dx = ux * si, dy = uy * si; let best = 1e9, be = null;
-      for (let i = 0; i < act.length; i++) { const e = act[i], ox = X - e.x, oy = Y - e.y; if (ox * ox + oy * oy > e.reach * e.reach) continue; const oz = w - e.z, b = ox * dx + oy * dy + oz * dz, c = ox * ox + oy * oy + oz * oz - e.r * e.r, D = b * b - c; if (D > 0) { const t = -b - sqrt(D); if (t > 0 && t < best) { best = t; be = e; } } }
+      for (let i = 0; i < near.length; i++) { const e = near[i], ox = X - e.x, oy = Y - e.y; if (ox * ox + oy * oy > e.reach * e.reach) continue; const oz = w - e.z, b = ox * dx + oy * dy + oz * dz, c = ox * ox + oy * oy + oz * oz - e.r * e.r, D = b * b - c; if (D > 0) { const t = -b - sqrt(D); if (t > 0 && t < best) { best = t; be = e; } } }
       let R = 7, Gc = 30, B = 40; const t9 = (w + 10) / -dz, tx = X + dx * t9, ty = Y + dy * t9, hs = hash(floor(tx / 7), floor(ty / 6), 3), lx = ((tx / 7) % 1 + 1) % 1, ly = ((ty / 6) % 1 + 1) % 1; if (hs > .35 && lx > .16 && lx < .84 && ly > .18 && ly < .82) { const s = ly < .5 ? 10 : 4; R += s * .7; Gc += s; B += s; } // 까마득히 가라앉은 지붕들
       if (be) {
         eyeCol(be, (X + dx * best - be.x) / be.r, (Y + dy * best - be.y) / be.r, (w + dz * best - be.z) / be.r);
@@ -387,6 +394,13 @@ function seaScene(cam, dirx, diry) {
       const di = (BAY[(x & 3) + ((y & 3) << 2)] - .5) * 9; R += di; Gc += di; B += di; out[o] = (0xff000000 | (B < 0 ? 0 : B > 255 ? 255 : B) << 16 | (Gc < 0 ? 0 : Gc > 255 ? 255 : Gc) << 8 | (R < 0 ? 0 : R > 255 ? 255 : R)) >>> 0;
     }
   }
+}
+function seaScene(cam, dirx, diry) {
+  if (!SKY) buildSky(); const { x: px, y: py, z: cz, hor } = cam, tm = G.t, w = G.wl, h = max(.03, cz - w), pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw; zb.fill(1e9);
+  const act = G.eyes.filter(e => { const dx = e.x - px, dy = e.y - py; return dx * dirx + dy * diry > -e.r - 2 && hypot(dx, dy) < 46; }).sort((a, b) => hypot(a.x - px, a.y - py) - hypot(b.x - px, b.y - py)).slice(0, 13);
+  for (const e of act) { const [gx, gy, gz] = e.g, m = hypot(gx, gy) || 1; e.sx = -gy / m; e.sy = gx / m; e.ux = -gz * gx / m; e.uy = -gz * gy / m; e.uz = m; e.reach = e.r + (-e.z) * 1.15; }
+  if (cz < w + .025) return abyss(cam, act, plx, ply);
+  seaRows(px, py, cz, hor, w, h, act, dirx, diry, plx, ply);
   for (const f of G.fu) { const dx = f.x - px, dy = f.y - py, d = dx * dirx + dy * diry; if (d > -f.r - .5 && d < 90) drawMesh(f, cam, dirx, diry, LV * .94, true); }
   if (net.on) for (const o of net.here()) { const dx = o.x - px, dy = o.y - py, d = dx * dirx + dy * diry; if (d > .3 && d < 80) net.paint(o, W / 2 + (-dx * diry + dy * dirx) * focal / d, d, LV * .92, cz, hor, px, py, false); }
   for (const p of parts) { const dx = p.x - px, dy = p.y - py, d = dx * dirx + dy * diry; if (d < .12) continue; const s = max(1, round(p.s * focal / d)), X = round(W / 2 + (-dx * diry + dy * dirx) * focal / d - s / 2), Y = round(hor + (cz - p.z) * focal / d - s / 2); for (let j = max(0, Y); j < min(H, Y + s); j++) for (let i = max(0, X); i < min(W, X + s); i++) if (zb[j * W + i] > d && (!p.st || BAY[(i & 3) + ((j & 3) << 2)] < p.t / p.life * .7)) { out[j * W + i] = cmap[(LV * .9 | 0) * 256 + p.c]; zb[j * W + i] = d; } }

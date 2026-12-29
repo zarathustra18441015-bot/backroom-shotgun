@@ -157,8 +157,9 @@ function tinker(e, dt, dead) { // 높이 맴돌다가 눈높이로 내리꽂힌�
 /* ===== 화면 ===== */
 const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const AIR = { night: { low: [92, 46, 88], cool: [24, 28, 84], top: [13, 12, 44], ground: [66, 18, 46] }, day: { low: [226, 164, 164], cool: [158, 146, 190], top: [150, 142, 192], ground: [196, 104, 110] } };
+let WL = null, WLk = -1, WLs = null; const woodLight = () => { const amb = lerp(.5, 1, G.dk); if (!WL || WL.length !== lmS.length || WLs !== G || abs(amb - WLk) > .006) { if (!WL || WL.length !== lmS.length) WL = new Float32Array(lmS.length); for (let i = 0; i < WL.length; i++) WL[i] = lmS[i] + amb; WLk = amb; WLs = G; } return WL; }; // 낮밤의 밝기를 더한 빛 지도
 function woodsBack(cam, dirx, diry, fl) { // 나무줄기와 풀밭
-  const { x: px, y: py, z: cz, hor } = cam, pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw, amb = lerp(.5, 1, G.dk); for (let i = 0; i < lm.length; i++) lm[i] += amb; const flare = [];
+  const { x: px, y: py, z: cz, hor } = cam, pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw, amb = lerp(.5, 1, G.dk); const flare = [];
   for (let x = 0; x < W; x++) {
     const k = (x + .5) / W * 2 - 1, rx = dirx + plx * k, ry = diry + ply * k; let cx = px | 0, cy = py | 0; const sx = rx > 0 ? 1 : -1, sy = ry > 0 ? 1 : -1, ax = min(1e9, abs(1 / rx)), ay = min(1e9, abs(1 / ry)); let tx = (sx > 0 ? cx + 1 - px : px - cx) * ax, ty = (sy > 0 ? cy + 1 - py : py - cy) * ay, hit = -1, hc = 0; flare.length = 0;
     for (let g = 0, t = 0; g < 90 && t < 46; g++) {
@@ -192,17 +193,19 @@ function woodsSprite(o, sx, d, l, cz, hor) {
 function fogPass(cam, dirx, diry) {
   const { x: px, y: py, z: cz, hor, flash } = cam, dk = G.dk * G.dk * (3 - 2 * G.dk), A = AIR.night, B = AIR.day, low = mixc(A.low, B.low, dk), cool = mixc(A.cool, B.cool, dk), top = mixc(A.top, B.top, dk), grd = mixc(A.ground, B.ground, dk), k0 = lerp(MIST.night, MIST.day, dk) * 128, tm = G.t, pw = W / 2 / focal, [tY, tP] = G.sporeT;
   let gx = 0, gy = 0, gi = 0, gr = 1, gd = 99; if (G.gate) { const dx = G.gate.x - px, dy = G.gate.y - py, d = dx * dirx + dy * diry, D = hypot(dx, dy); if (d > .3 && D < 44) { gx = W / 2 + (-dx * diry + dy * dirx) * focal / d; gy = hor + (cz - 1.4) * focal / d; gi = 260 * Math.exp(-D * .052) * lerp(1, .45, dk); gr = 1 / (focal * 1.7 / d + 14); gd = D; } }
-  for (let x = 0; x < W; x++) {
-    const k = (x + .5) / W * 2 - 1, yaw = cam.a + Math.atan(k * pw), m = .5 + .5 * sin(yaw * 2 + 1.3) * .8, w1 = WN[((yaw * 34 + tm * 1.6 | 0) & 127) + (((tm * .9 | 0) & 127) << 7)], w2 = WN[((yaw * 34 + tm * 1.6 + 1 | 0) & 127) + (((tm * .9 | 0) & 127) << 7)], fr = (yaw * 34 + tm * 1.6) % 1, dn = k0 * (.72 + .56 * lerp(w1, w2, fr < 0 ? fr + 1 : fr)), l0 = low[0] + (cool[0] - low[0]) * m, l1 = low[1] + (cool[1] - low[1]) * m, l2 = low[2] + (cool[2] - low[2]) * m;
-    for (let y = 0, o = x; y < H; y++, o += W) {
-      const ed = ((x / W - .5) ** 2 + (y / H - .5) ** 2) * 3.4, q = hor - y - .5; let z = zb[o], r, g, b; if (q > 0) { const t = min(1, q / (H * .62)), s = t * (2 - t); r = l0 + (top[0] - l0) * s; g = l1 + (top[1] - l1) * s; b = l2 + (top[2] - l2) * s; } else { if (z > 1e8) z = cz * focal / -q; const t = min(1, -q / (H * .3)); r = l0 + (grd[0] - l0) * t; g = l1 + (grd[1] - l1) * t; b = l2 + (grd[2] - l2) * t; }
-      const f = z > 60 ? 0 : EXP[min(1023, z * dn) | 0], i = 1 - f, c = z > 60 && q > 0 ? 0 : out[o], di = (BAY[(x & 3) + ((y & 3) << 2)] - .5) * 9; let R = (c & 255) * f + r * i, Q = (c >> 8 & 255) * f + g * i, U = (c >> 16 & 255) * f + b * i;
-      if (flash > .05) { const h = flash * 46 * i * Math.exp(-z * .1); R += h * 1.5; Q += h; U += h * .6; } if (gi > 3) { const a = (x - gx) * gr, e = (y - gy) * gr, h = gi / (1 + (a * a + e * e) * 2.2) * (z < gd ? min(1, z / gd) * .5 : 1); R += h; Q += h * .97; U += h * .86; }
-      if (tP > .02) { const h = tP * (.16 + .1 * ed); R += (150 - R) * h; Q += (40 - Q) * h; U += (205 - U) * h; } if (tY > .02) { const h = tY * (.12 + .09 * ed); R += (255 - R) * h; Q += (205 - Q) * h; U += (60 - U) * h; }
-      R += di; Q += di; U += di; out[o] = (0xff000000 | (U > 255 ? 255 : U < 0 ? 0 : U) << 16 | (Q > 255 ? 255 : Q < 0 ? 0 : Q) << 8 | (R > 255 ? 255 : R < 0 ? 0 : R)) >>> 0;
+  const C = fogCols(4); for (let x = 0; x < W; x++) { const k = (x + .5) / W * 2 - 1, yaw = cam.a + Math.atan(k * pw), m = .5 + .5 * sin(yaw * 2 + 1.3) * .8, w1 = WN[((yaw * 34 + tm * 1.6 | 0) & 127) + (((tm * .9 | 0) & 127) << 7)], w2 = WN[((yaw * 34 + tm * 1.6 + 1 | 0) & 127) + (((tm * .9 | 0) & 127) << 7)], fr = (yaw * 34 + tm * 1.6) % 1; C[0][x] = k0 * (.72 + .56 * lerp(w1, w2, fr < 0 ? fr + 1 : fr)); for (let i = 0; i < 3; i++) C[i + 1][x] = low[i] + (cool[i] - low[i]) * m; }
+  const Dn = C[0], L0 = C[1], L1 = C[2], L2 = C[3], fl = flash > .05, gl = gi > 3, sp = tP > .02 || tY > .02;
+  for (let y = 0, o = 0; y < H; y++) {
+    const q = hor - y - .5, sky = q > 0, t = sky ? min(1, q / (H * .62)) : min(1, -q / (H * .3)), s = sky ? t * (2 - t) : t, E = sky ? top : grd, e0 = E[0], e1 = E[1], e2 = E[2], gz = sky ? 1e9 : cz * focal / -q, br = (y & 3) << 2, ge = (y - gy) * gr, ey = (y / H - .5) ** 2;
+    for (let x = 0; x < W; x++, o++) {
+      let z = zb[o]; if (z > 1e8) z = gz; const a0 = L0[x], a1 = L1[x], a2 = L2[x], r = a0 + (e0 - a0) * s, g = a1 + (e1 - a1) * s, b = a2 + (e2 - a2) * s, di = (BAY[(x & 3) + br] - .5) * 9; let f = 0, R = r + di, Q = g + di, U = b + di; if (z <= 60) { const k = z * Dn[x] | 0; f = EXP[k > 1023 ? 1023 : k]; const c = out[o]; R += ((c & 255) - r) * f; Q += ((c >> 8 & 255) - g) * f; U += ((c >> 16 & 255) - b) * f; }
+      if (fl) { const h = flash * 46 * (1 - f) * Math.exp(-z * .1); R += h * 1.5; Q += h; U += h * .6; } if (gl) { const a = (x - gx) * gr, h = gi / (1 + (a * a + ge * ge) * 2.2) * (z < gd ? min(1, z / gd) * .5 : 1); R += h; Q += h * .97; U += h * .86; }
+      if (sp) { const ed = ((x / W - .5) ** 2 + ey) * 3.4; if (tP > .02) { const h = tP * (.16 + .1 * ed); R += (150 - R) * h; Q += (40 - Q) * h; U += (205 - U) * h; } if (tY > .02) { const h = tY * (.12 + .09 * ed); R += (255 - R) * h; Q += (205 - Q) * h; U += (60 - U) * h; } }
+      out[o] = (0xff000000 | (U > 255 ? 255 : U < 0 ? 0 : U) << 16 | (Q > 255 ? 255 : Q < 0 ? 0 : Q) << 8 | (R > 255 ? 255 : R < 0 ? 0 : R)) >>> 0;
     }
   }
 }
+let fogC = []; const fogCols = n => { if (fogC.length < n || fogC[0].length !== W) fogC = Array.from({ length: max(4, n) }, () => new Float32Array(W)); return fogC; }; // 세로줄마다의 값
 function skyClock(y) { // 해와 달, 다음 바뀜까지 남은 시간
   const x = 23, n = G.dn.night, c = n ? rgb(214, 222, 246) : rgb(255, 226, 120); dimRect(x - 17, y - 3, 34, 19); for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) if (i * i + j * j < 22 && (!n || (i - 2.4) ** 2 + (j + 1.4) ** 2 > 17)) rect(x + i, y + 4 + j, 1, 1, c); if (!n) for (let k = 0; k < 8; k++) rect(round(x + cos(k * PI / 4) * 6.4), round(y + 4 + sin(k * PI / 4) * 6.4), 1, 1, c); rect(x - 13, y + 12, 26, 2, C.ink); rect(x - 13, y + 12, round(26 * G.dn.t / (n ? CYCLE.night : CYCLE.day)), 2, c);
 }
