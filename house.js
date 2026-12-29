@@ -2,8 +2,8 @@
 // 레벨 3 수중 공포증: 물에 잠긴 집(stage 3)과 집 밖의 바다(stage 4)
 const WATER = .5;                    // 평소 수면 높이 (천장은 2)
 const FLOOD = { every: 20, chance: .12, rise: 7, hold: 5.5, fall: 5, air: 5, dmg: 4 }; // 완전 침수: 20초마다 12% 확률, 숨 참는 시간, 0.8초마다 받는 피해
-const ABYSS = { near: 4.6, far: 6.5, dim: .1 }; // 쳐다보는 자가 잠긴 깊이(다리 곁, 먼 곳), 물속에서 흐려지는 정도
-const GAZE = { reach: 4.2, base: 12, more: 38 }; // 쳐다보는 자: 닿는 거리, 초당 피해(가장자리~중심)
+const ABYSS = { near: 10, far: 12.5, dim: .06 }; // 쳐다보는 자가 잠긴 깊이(다리 곁, 먼 곳), 물속에서 흐려지는 정도
+const GAZE = { edge: 1.1, side: 7, pull: .24, splash: 8, base: 8, more: 9 }; // 쳐다보는 자: 다리 끝에서 홀리기 시작하는 폭, 노래가 닿는 거리, 끌어당기는 빠르기(초당 칸), 물에 빠질 때와 물속에서 초당 받는 피해
 const WALL3 = { hp: 56, club: 14 };   // 집 벽: 체력(레벨 1은 100), 개머리판 한 번에 깎이는 양
 const DOOR_HP = 52, MIMIC = .1;      // 잠긴 문 체력 / 가구가 속이는 자일 확률
 
@@ -348,17 +348,24 @@ function sea(seed) {
 }
 function seaWalk(dt) { // 다리 위 걷기와 추락
   G.x = max(G.x, 10.75); const v = G.y - CY, up = v > 0, i = floor((G.x - DECK.x0 - 1) / RL); if (!G.sink && RAILS[i * 2 + (up ? 1 : 0)] && abs(v) > DECK.hw - .42 && abs(v) < DECK.hw + .3 && G.x > DECK.x0 + 1 && G.x < DECK.x1 - 1.5) G.y = CY + Math.sign(v) * (DECK.hw - .42);
-  if (deckAt(G.x, G.y)) { if (G.sink > 0) G.sink = max(0, G.sink - dt * 2.6); } else if (!G.z) { if (!G.sink) { sfx.slosh(1.5); if (!G.told.sink) { G.told.sink = 1; say('발밑이 꺼졌다! 가라앉기 전에 다리로 돌아가자.'); } } G.sink += dt * .95; G.vx *= Math.exp(-dt * 2); G.vy *= Math.exp(-dt * 2); if (G.sink > 2.3 && !G.dieT) { G.hp = 0; G.dieT = .001; sfx.lose(); } }
+  if (deckAt(G.x, G.y)) { if (G.sink > 0) G.sink = max(0, G.sink - dt * 2.6); } else if (!G.z) { if (!G.sink) { sfx.slosh(1.5); if (!G.told.sink) { G.told.sink = 1; say('물에 빠졌다! 쳐다보는 자가 다가오기 전에 다리로 올라가자.'); } if (!G.dieT) { hurtMe(GAZE.splash); G.gazeT = .5; } } G.sink += dt * .72; G.vx *= Math.exp(-dt * 2); G.vy *= Math.exp(-dt * 2); if (G.sink > 2.3 && !G.dieT) { G.hp = 0; G.dieT = .001; sfx.lose(); } }
 }
 function seaTick(dt) {
   const under = G.wl > eyeZ() + .02; if (under !== G.under) { G.under = under; sfx.muffle(under); } if (under && random() < dt * 6) bubble(G.x + cos(G.a) * .6 + rr(-.3, .3), G.y + sin(G.a) * .6 + rr(-.3, .3), eyeZ() - .1);
-  if ((G.waveT -= dt) < 0) { G.waveT = rr(3, 7); sfx.slosh(rr(.6, 1.1)); } G.gazeT -= dt; let worst = 0;
+  if ((G.waveT -= dt) < 0) { G.waveT = rr(3, 7); sfx.slosh(rr(.6, 1.1)); } G.gazeT -= dt; const wet = G.sink > .05 && !G.dieT, v = G.y - CY, gap = deckAt(G.x, G.y) ? G.edge[v > 0 ? 1 : 0][G.x * 10 | 0] - abs(v) : 0, brim = wet ? 1 : clamp(1 - gap / GAZE.edge); let near = null, nd = 1e9;
   for (const e of G.eyes) {
-    const dx = G.x - e.x, dy = G.y - e.y, d2 = hypot(dx, dy); if (d2 > 60) continue; const l = hypot(d2, 1 - e.z), k = min(1, dt * 3.2); e.g[0] += (dx / l - e.g[0]) * k; e.g[1] += (dy / l - e.g[1]) * k; e.g[2] += ((1 - e.z) / l - e.g[2]) * k; const m = hypot(...e.g) || 1; e.g[0] /= m; e.g[1] /= m; e.g[2] /= m;
-    const n = e.br ? clamp(1 - d2 / GAZE.reach) : 0, wide = e.br && d2 < GAZE.reach + 2; e.pu += ((n ? .12 : wide ? .2 : .32) - e.pu) * min(1, dt * 5); e.bl -= dt; if (e.bl < 0 && !wide) { if (e.bl < -.32) e.bl = rr(3, 10); } else if (wide) e.bl = max(e.bl, 1); e.lid = e.bl < 0 ? abs(e.bl + .16) / .16 : 1; worst = max(worst, n); if (wide && !G.told.gaze) { G.told.gaze = 1; say('쳐다보는 자다. 가까이 가면 안 된다. 다리 반대쪽으로 붙자!', 4.5); }
-    if (wide && !n) G.shake = max(G.shake, .16);
+    const dx = G.x - e.x, dy = G.y - e.y, d2 = hypot(dx, dy); if (d2 > 60) continue; const l = hypot(d2, 1 - e.z), k = min(1, dt * 3.2); e.g[0] += (dx / l - e.g[0]) * k; e.g[1] += (dy / l - e.g[1]) * k; e.g[2] += ((1 - e.z) / l - e.g[2]) * k; const m = hypot(e.g[0], e.g[1], e.g[2]) || 1; e.g[0] /= m; e.g[1] /= m; e.g[2] /= m;
+    if (e.br && d2 < nd) { nd = d2; near = e; } const wide = e.br && d2 < GAZE.side, hot = wide && brim > .05; e.pu += ((hot ? .12 : wide ? .2 : .32) - e.pu) * min(1, dt * 5); e.bl -= dt; if (e.bl < 0 && !wide) { if (e.bl < -.32) e.bl = rr(3, 10); } else if (wide) e.bl = max(e.bl, 1); e.lid = e.bl < 0 ? abs(e.bl + .16) / .16 : 1;
+    if (wide && !G.told.gaze) { G.told.gaze = 1; say('저 아래에서 쳐다보는 자가 노래한다. 다리 끝으로 가면 홀린다. 가운데로 걷자.', 4.5); }
   }
-  G.gaze = worst; if (worst > 0 && !G.dieT) { G.shake = max(G.shake, .8 + worst * 1.5); if (G.gazeT <= 0) { G.gazeT = .3; hurtMe((GAZE.base + GAZE.more * worst) * .3); sfx.gaze(.5 + worst); } }
+  // 사이렌: 다리 끝에 서면 어지럽고, 노랫소리가 나는 쪽으로 아주 조금씩 끌려간다. 멀어지면 사라진다
+  const close = near ? clamp(1 - (nd - 3) / (GAZE.side - 3)) : 0, song = brim * close; G.siren += ((G.dieT ? 0 : song) - G.siren) * min(1, dt * 3); if (G.siren < .004) G.siren = 0;
+  if (song > 0 && !G.dieT && G.z < .05) { const p = GAZE.pull * song * dt / max(nd, .5); G.x += (near.x - G.x) * p * .5; G.y += (near.y - G.y) * p; } if ((G.sirT -= dt) < 0 && close > .1 && !G.dieT) { G.sirT = rr(1.5, 2.3); sfx.siren(.16 * close + .84 * song, near.x, near.y); }
+  if (wet && G.gazeT <= 0) { G.gazeT = .4; hurtMe((GAZE.base + GAZE.more * close) * .4); G.shake = max(G.shake, .8); sfx.gaze(.5 + close * .5); }
+}
+let rowB = new Uint32Array(1); function reel(k) { // 어지러움: 가로줄이 물결치고 둘로 겹쳐 보인다
+  const a = CALM ? k * .25 : k, t = G.t; if (rowB.length !== W) rowB = new Uint32Array(W); const g = round(W * .02 * a * (1 + .6 * sin(t * 1.7)));
+  for (let y = 0; y < H; y++) { const s = round((sin(y / H * 9 + t * 2.1) * .016 + sin(y / H * 4 - t * 1.3) * .012) * W * a), o = y * W; if (!s && !g) continue; rowB.set(out.subarray(o, o + W)); for (let x = 0; x < W; x++) { let p = x - s, q = p + g; p = p < 0 ? 0 : p >= W ? W - 1 : p; q = q < 0 ? 0 : q >= W ? W - 1 : q; out[o + x] = (0xff000000 | (rowB[p] >>> 1 & 0x7f7f7f) + (rowB[q] >>> 1 & 0x7f7f7f)) >>> 0; } }
 }
 const EC = [0, 0, 0];
 function eyeCol(e, nx, ny, nz) { // 눈동자 표면의 한 점: 흰자, 핏발, 홍채, 동공, 눈꺼풀
@@ -372,7 +379,7 @@ function abyss(cam, act, plx, ply) { // 다리에서 떨어져 물속에서 본 
   for (let x = 0; x < W; x++) { const k = (x + .5) / W * 2 - 1, rx = dirx + plx * k, ry = diry + ply * k; for (let y = 0, o = x; y < H; y++, o += W) {
     const rz = (hor - y - .5) / focal, l = 1 / sqrt(rx * rx + ry * ry + rz * rz), dx = rx * l, dy = ry * l, dz = rz * l; let best = 1e9, be = null; for (const e of act) { const ox = px - e.x, oy = py - e.y, oz = cz - e.z, b = ox * dx + oy * dy + oz * dz, D = b * b - (ox * ox + oy * oy + oz * oz - e.r * e.r); if (D > 0) { const t = -b - sqrt(D); if (t > .05 && t < best) { best = t; be = e; } } }
     let R = 4, Q = 26 + 26 * max(0, dz), B = 40 + 34 * max(0, dz); if (dz > .02) { const t = (G.wl - cz) / dz, s = Math.exp(-t * .3), X = px + dx * t, Y = py + dy * t, c = .75 + WN[(X * 14 + G.t * 9 & 127) + ((Y * 14 & 127) << 7)] * .6; if (abs(Y - CY) < DECK.hw && X > DECK.x0) { R = 3; Q = 14; B = 20; } else { R += 120 * s * c; Q += 170 * s * c; B += 170 * s * c; } }
-    if (be) { eyeCol(be, (px + dx * best - be.x) / be.r, (py + dy * best - be.y) / be.r, (cz + dz * best - be.z) / be.r); const a = Math.exp(-best * .1); R = R * (1 - a) + EC[0] * .75 * a; Q = Q * (1 - a) + EC[1] * .95 * a; B = B * (1 - a) + EC[2] * a; }
+    if (be) { eyeCol(be, (px + dx * best - be.x) / be.r, (py + dy * best - be.y) / be.r, (cz + dz * best - be.z) / be.r); const a = Math.exp(-best * .07); R = R * (1 - a) + EC[0] * .75 * a; Q = Q * (1 - a) + EC[1] * .95 * a; B = B * (1 - a) + EC[2] * a; }
     const di = (BAY[(x & 3) + ((y & 3) << 2)] - .5) * 9; R = clamp(R * dk + di, 0, 255); Q = clamp(Q * dk + di, 0, 255); B = clamp(B * dk + di, 0, 255); out[o] = (0xff000000 | B << 16 | Q << 8 | R) >>> 0;
   } }
 }
