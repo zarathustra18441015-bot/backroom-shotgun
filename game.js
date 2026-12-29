@@ -885,10 +885,12 @@ function update(dt) {
 
 /* ===== 화면 그리기 ===== */
 function resize() {
-  const w = max(200, innerWidth), h = max(200, innerHeight); safeT = parseFloat(getComputedStyle($('safe')).paddingTop) || 0; scale = max(1, round(sqrt(w * h / 62000))); W = ceil(w / scale); H = ceil(h / scale);
+  const w = max(200, innerWidth), h = max(200, innerHeight); safeT = parseFloat(getComputedStyle($('safe')).paddingTop) || 0; scale = max(1, round(sqrt(w * h / 62000))) + coarse; W = ceil(w / scale); H = ceil(h / scale);
   cv.width = W; cv.height = H; cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px'; img = cx2.createImageData(W, H); out = new Uint32Array(img.data.buffer); zb = new Float32Array(W * H); pb = new Uint8Array(W * H); colD = new Float32Array(W); topY = new Int16Array(W); botY = new Int16Array(W); focal = max(min(H * .92, W * .72), H * .5);
 }
 addEventListener('resize', () => { resize(); if (mode !== 'play') frame0(); });
+let coarse = 0, workT = 0, slowT = 0; // 한 화면을 그리는 데 걸리는 시간이 길면 굵은 픽셀로 바꾼다
+function pace(ms, dt) { workT += (ms - workT) * .06; slowT = workT > 15 ? slowT + dt : max(0, slowT - dt); if (slowT > 2.5 && coarse < 2 && W * H > 26000) { coarse++; slowT = 0; workT = 8; resize(); } }
 let VW = null, stamp = 0; const vis = new Int32Array(NN); // 이번 화면에서 광선이 지나간 칸
 const hT = new Int32Array(8), hD = new Float32Array(8), hU = new Int32Array(8), hL = new Float32Array(8);
 function render(cam) {
@@ -1129,7 +1131,7 @@ let last = 0;
 function loop(now) {
   requestAnimationFrame(loop); const dt = min(.05, (now - last) / 1000 || 0); last = now;
   if (net.on) net.frame(dt); if (msgT > 0 && (mode === 'play' || net.on) && (msgT -= dt) <= 0) $('msg').classList.remove('on');
-  if (mode === 'play' || net.on && mode === 'pause') { update(dt); if (mode !== 'card') draw(); } else if (mode === 'title') { for (const l of lamps) if (l.kind === 1 && (l.t -= dt) < 0) { l.v = l.v > .5 ? .1 : 1; l.t = l.v > .5 ? rr(.1, 3) : rr(.03, .15); } G.t += dt; draw(); G.t = 0; }
+  if (mode === 'play' || net.on && mode === 'pause') { const w0 = performance.now(); update(dt); if (mode !== 'card') draw(); pace(performance.now() - w0, dt); } else if (mode === 'title') { for (const l of lamps) if (l.kind === 1 && (l.t -= dt) < 0) { l.v = l.v > .5 ? .1 : 1; l.t = l.v > .5 ? rr(.1, 3) : rr(.03, .15); } G.t += dt; draw(); G.t = 0; }
 }
 // 새 버전이 게시돼 페이지가 다시 열려도 하던 판을 이어 간다
 const save = () => net.on ? { rejoin: net.ticket() } : G && mode !== 'title' && mode !== 'lobby' && mode !== 'end' ? { stage, dn: [G.dn.t, G.dn.night], run: G.run, cars: G.cars.map(c => [c.hp, c.dead ? 1 : 0]), seed: G.seed, broken: G.broken, p: [G.x, G.y, G.a, G.hp, G.ammo, G.armed, G.t], st: G.stats, told: G.told, en: G.en.filter(e => e.hp > 0).map(e => [e.k, e.x, e.y, e.hp, e.st === 'idle' ? 'idle' : 'chase']), ak: G.ak, ft: G.ft, z: G.z, it: G.it.filter(i => i.k !== 'junk').map(i => [i.k, i.n || 0, i.x, i.y]), mu: G.mush.map(m => m.st ? 1 : 0), mv: MAPV[stage] || 1, fu: G.fu.filter(f => f.gone).map(f => f.id) } : {};
