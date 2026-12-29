@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>나는 백룸에 빠졌다, 샷건과 함께</title>
+<meta name="description" content="샷건 하나로 백룸을 탈출하는 도트풍 3D 슈팅 게임. 방 코드로 최대 6명이 함께할 수 있다.">
+<meta property="og:title" content="나는 백룸에 빠졌다, 샷건과 함께">
+<meta property="og:description" content="샷건 하나로 백룸을 탈출하는 도트풍 3D 슈팅 게임. 방 코드로 최대 6명이 함께할 수 있다.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#171205">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
+<style>
+/* 화면은 하나: 게임 장면이 전체를 채우고 메뉴는 그 위에 얹힌다. 색은 벽지 노랑, 젖은 카펫 갈색, 산탄 빨강. */
+:root{color-scheme:dark;--ink:#171205;--soil:#241b08;--paper:#f0da7c;--cream:#fff3c4;--red:#c8321e;--pad:max(20px,env(safe-area-inset-left),env(safe-area-inset-right))}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--ink);overscroll-behavior:none}
+body{color:var(--cream);font:15px/1.6 Galmuri14,Galmuri11,DungGeunMo,monospace;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;word-break:keep-all}
+[hidden]{display:none!important}
+h1,h2{font:700 36px/1.2 "Galmuri11 Bold",Galmuri11,monospace;font-weight:700;text-shadow:3px 3px 0 var(--ink)}
+button{font:inherit;color:var(--cream);background:var(--soil);border:0;min-height:48px;padding:10px 20px;cursor:pointer;box-shadow:inset 0 -4px 0 #0007,inset 0 3px 0 #ffffff1c}
+button:hover{background:#3a2c0e}button:active{transform:translateY(2px)}
+button.go{background:var(--red);font:700 24px/1.2 Galmuri11,monospace;padding:14px 30px}button.go:hover{background:#e04029}
+:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
+kbd{font:inherit;display:inline-block;min-width:28px;padding:1px 7px;text-align:center;color:var(--ink);background:var(--paper);box-shadow:inset 0 -3px 0 #a9893a}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#c{position:fixed;left:0;top:0;image-rendering:pixelated;touch-action:none;outline:none;background:#8d7430}
+body[data-mode=play] #c{cursor:crosshair}
+#msg{position:fixed;left:50%;top:13%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:8px 16px;background:#171205e0;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
+#msg.on{opacity:1}body:not([data-mode=play]) #msg{opacity:0}
+.map #msg{top:auto;bottom:16%}.touch #msg{top:calc(118px + env(safe-area-inset-top))}.touch.map #msg{top:auto;bottom:22%}
+</style>
+<canvas id="c" tabindex="0" aria-label="게임 화면. 1인칭 시점의 백룸 미로"></canvas>
+<p id="msg" role="status"></p>
+
+<style>
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+@media(max-width:600px) and (max-height:620px){#title{overflow-y:auto}#title footer{flex:none}}
+#title>*{pointer-events:auto;padding:calc(24px + env(safe-area-inset-top)) var(--pad) 70px}
+#title header{background:linear-gradient(#171205c0 10%,#17120500)}
+#title h1{font-size:clamp(34px,7.4vw,60px)}
+#title footer{display:flex;flex-wrap:wrap;gap:18px 34px;align-items:center;background:var(--ink);padding-block:18px calc(18px + env(safe-area-inset-bottom));border-top:4px solid #5a4516}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:8px 22px;flex:1 1 380px;list-style:none;padding:0}
+.keys li{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.go2{display:grid;gap:8px}.two{display:grid;grid-template-columns:3fr 2fr;gap:8px}.two .go{padding-inline:12px}button.alt{background:#6a5118}button.alt:hover{background:#836520}.lv{display:flex;flex-wrap:wrap;gap:8px}.lv button{flex:1 1 auto;padding:8px 12px}
+.credit{flex:1 1 100%;font-size:13px;color:#cdbd86}.credit a{color:inherit}.finger{display:none}.touch .finger{display:grid}.touch .desk{display:none}
+@media(max-width:600px){#title .go2{width:100%}.lv{display:grid;grid-template-columns:1fr 1fr}.lv button{padding:8px 4px}.lv button:last-child:nth-child(odd){grid-column:1/-1}#title footer{gap:12px 24px;padding-block:14px calc(14px + env(safe-area-inset-bottom))}.keys{gap:4px 18px}}
+@media(max-height:480px){#title>*{padding-top:12px;padding-bottom:12px}#title h1{font-size:30px}.keys{gap:4px 18px}}
+</style>
+<section id="title">
+  <header><h1>나는 백룸에 빠졌다<br>샷건과 함께</h1></header>
+  <footer>
+    <div class="go2"><div class="two"><button class="go" id="start">시작하기</button><button class="go alt" id="withB">함께하기</button></div><div class="lv"><button id="start2">레벨 2 지하 주차장</button><button id="start3">레벨 3 수중 공포증</button><button id="start4">레벨 4 낙원</button><button id="start5">레벨 5 안전한 마트</button><button id="start6">레벨 6 지하실</button></div></div>
+    <ul class="keys desk">
+      <li><span><kbd>W</kbd> <kbd>S</kbd></span> 전진, 후진</li>
+      <li><span><kbd>A</kbd> <kbd>D</kbd> 마우스</span> 회전</li>
+      <li><span><kbd>P</kbd> 클릭</span> 공격</li>
+      <li><span><kbd>Space</kbd></span> 점프</li>
+      <li><span><kbd>Shift</kbd></span> 앉기</li>
+      <li><span><kbd>Q</kbd> <kbd>E</kbd></span> 옆걸음</li>
+      <li><span><kbd>M</kbd></span> 지도 <span><kbd>Esc</kbd></span> 멈춤</li>
+    </ul>
+    <ul class="keys finger">
+      <li>왼쪽 스틱 위아래로 전진, 후진</li><li>왼쪽 스틱 좌우로 회전</li><li>화면을 톡 치면 공격</li><li>미로에서 출구를 찾으면 탈출</li>
+    </ul>
+    <p class="credit">레벨 5 안전한 마트는 SCP 재단의 <a href="https://scp-wiki.wikidot.com/scp-3008" target="_blank" rel="noopener">SCP-3008</a>(Mortos 작, <a href="https://creativecommons.org/licenses/by-sa/3.0/deed.ko" target="_blank" rel="noopener license">CC BY-SA 3.0</a>)에서 모티브를 얻었습니다.</p>
+  </footer>
+</section>
+
+<style>
+#card{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px var(--pad);background:#07090d;color:#dfe8f2;text-align:center}
+#card h2{font-size:clamp(36px,9vw,60px);text-shadow:none}#card p:first-child{color:#8fa3bd}#card.c3{background:#04100f;color:#d5ece2}#card.c3 p:first-child{color:#6fa594}#card.c5{background:#1a0a1c;color:#f0c9cf}#card.c5 p:first-child{color:#c0637a}#card.c6{background:#d9dde1;color:#1d2227}#card.c6 p:first-child{color:#5d666f}#card.c7{background:#0d0f07;color:#d8d3b0}#card.c7 p:first-child{color:#8a7a45}
+#glare{position:fixed;inset:0;background:#fffbe9;opacity:0;pointer-events:none}#glare.go{animation:glare 2.6s ease-out}@keyframes glare{0%,18%{opacity:1}100%{opacity:0}}
+#pause,#end{position:fixed;inset:0;display:grid;align-content:safe center;justify-content:center;justify-items:center;gap:18px;padding:24px var(--pad);background:#171205d9;text-align:center;overflow:auto}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+#pause label{display:grid;gap:6px;width:min(280px,100%)}
+input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0}
+#end.won{background:#f3e08ef0;color:var(--ink)}#end.won h2{text-shadow:none}
+#end h2{font-size:clamp(34px,8vw,48px)}
+#endS{display:grid;grid-template-columns:repeat(var(--n,4),auto);gap:10px 34px}
+#endS dt{opacity:.8}#endS dd{font:700 24px/1.3 Galmuri11,monospace}
+#endS:has(div:nth-child(5)){--n:5}
+@media(max-width:560px){#endS{grid-template-columns:repeat(2,auto)}}
+</style>
+<section id="pause" hidden>
+  <h2 id="pauseT">잠시 멈춤</h2>
+  <p class="team">함께하는 동안에는 메뉴를 열어도 게임이 멈추지 않는다.</p>
+  <button class="go" id="resume">계속하기</button>
+  <label for="sens">시선 감도<input id="sens" type="range" min="1" max="12" step="1"></label>
+  <div class="row"><button id="sound">소리 끄기</button><button id="restart" class="solo">새 미로로 다시 시작</button></div>
+  <div class="row team"><button id="micP">마이크 켜기</button><button id="earP">헤드폰 끄기</button><button id="whoB">이름과 색 바꾸기</button><button id="leaveP">방 나가기</button></div>
+  <div id="pauseMe" hidden></div>
+</section>
+<section id="card" hidden>
+  <p id="cardA">레벨 2</p><h2 id="cardB">지하 주차장</h2><p id="cardC">곧게 달려오는 얼굴은 기둥으로 따돌리자</p>
+</section>
+<section id="end" hidden>
+  <h2 id="endT"></h2><p id="endP"></p>
+  <dl id="endS"></dl>
+  <div class="row"><button class="go" id="again">다시 도전</button><button id="first" hidden>레벨 1부터</button></div>
+</section>
+
+<style>
+#lobby,#away{position:fixed;inset:0;overflow:auto;background:#171205f2;padding:calc(20px + env(safe-area-inset-top)) var(--pad) calc(20px + env(safe-area-inset-bottom))}
+#lobby>div{max-width:760px;margin:auto;display:grid;gap:18px}#lobby h2{font-size:clamp(28px,6vw,40px)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px 28px;align-items:start}.stack{display:grid;gap:10px}
+input:not([type=range]),select{font:inherit;color:var(--cream);background:#0d0a03;border:0;min-height:48px;padding:8px 14px;width:100%;box-shadow:inset 0 0 0 3px #5a4516;border-radius:0;-webkit-user-select:text;user-select:text}input:not([type=range]):focus,select:focus{outline:3px solid var(--paper)}
+#nick{font-size:20px;font-weight:700}#codeI{font:700 24px/1.2 Galmuri11,monospace;letter-spacing:.22em;text-transform:uppercase}#codeI::placeholder{letter-spacing:0;font-size:15px;font-weight:400;color:#a08c50}
+label.f{display:grid;gap:6px}.hint{font-size:14px;color:#cdbd86}.warn{color:#ffb7a6;min-height:1.6em}
+#swatch{display:grid;grid-template-columns:repeat(9,1fr);gap:6px}#swatch button{min-height:44px;padding:0;box-shadow:inset 0 -4px 0 #0005}#swatch button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink),0 0 0 6px var(--cream)}
+#codeV{font:700 clamp(44px,12vw,68px)/1 Galmuri11,monospace;letter-spacing:.14em;color:var(--paper);-webkit-user-select:text;user-select:text}
+.men{list-style:none;padding:0;display:grid;gap:5px}#people li{display:flex;gap:10px;align-items:center;min-height:40px;padding:4px 12px;background:#0d0a0380}#people .empty{opacity:.45}.no{flex:none;width:26px;text-align:center;color:var(--ink);background:var(--paper);font-weight:700}.wh{margin-left:auto;font-size:14px;color:#cdbd86}.nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.on{background:#3f6b2a}button:disabled{opacity:.45;cursor:default}
+#squad{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));display:grid;gap:4px;width:max-content;max-width:210px;font-size:14px;line-height:1.35;pointer-events:none}.touch #squad{top:calc(62px + env(safe-area-inset-top));font-size:13px}.touch.dusk #squad{top:calc(112px + env(safe-area-inset-top))}
+#talkers{list-style:none;padding:0;display:grid;gap:2px}#talkers li{display:flex;align-items:center;gap:7px;font-weight:700;font-size:16px;padding:2px 10px 2px 7px;background:#171205d0;width:max-content}
+#talkers li::before{content:"";width:4px;height:12px;background:currentColor;box-shadow:6px 0 0 -1px currentColor,-6px 0 0 -1px currentColor;margin:0 7px 0 6px;animation:bob .5s steps(3) infinite alternate}@keyframes bob{to{transform:scaleY(.45)}}
+#team{list-style:none;padding:0;display:grid;gap:2px}#team button{display:flex;gap:6px;align-items:center;width:100%;min-height:0;padding:1px 8px 1px 1px;background:#171205a8;box-shadow:none;text-align:left;font-size:inherit;pointer-events:auto}#team .no{width:19px}#team .wh{font-size:12px;white-space:nowrap}#team .nm{max-width:86px}.go1{color:var(--ink);background:#8be06a;padding:0 6px;font-weight:700;white-space:nowrap}.touch #team button{min-height:30px}
+#voiceB{display:flex;gap:3px;pointer-events:auto}#voiceB button{min-height:0;padding:2px 8px;font-size:12px;background:#171205a8;box-shadow:none;color:#cdbd86}#voiceB button.on{background:#2e4d20;color:var(--cream)}.touch #voiceB button{min-height:32px}
+body:not([data-mode=play]):not([data-mode=pause]) #squad{visibility:hidden}body[data-mode=pause] #squad{z-index:2}
+#ask{position:fixed;left:50%;top:26%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 28px);padding:10px 14px;background:#20420fee;z-index:3;text-align:center}#ask button{background:#8be06a;color:var(--ink);font-weight:700}
+#marks{position:fixed;inset:0;overflow:hidden;pointer-events:none}.mark{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:2px;font-size:14px;line-height:1.2;text-shadow:1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000,-1px -1px 0 #000}.mark b{white-space:nowrap}.mark i{width:0;height:0;border:6px solid transparent;border-top:8px solid currentColor;border-bottom:0;filter:drop-shadow(0 0 1px #000)}.mark.l{justify-items:start}.mark.r{justify-items:end}.mark i.l{border:6px solid transparent;border-right:9px solid currentColor;border-left:0}.mark i.r{border:6px solid transparent;border-left:9px solid currentColor;border-right:0}.map #marks{visibility:hidden}@media(max-width:900px){.mp:not(.touch) #msg{top:auto;bottom:24%}}
+.team{display:none}.mp .team{display:flex}.mp .solo{display:none}#pauseMe{width:min(420px,100%);text-align:left}
+#away{display:grid;align-content:safe center;justify-content:center;justify-items:center;gap:16px;text-align:center}#away.won{background:#f3e08ef5;color:var(--ink)}#away.won h2{text-shadow:none}#away.won .no{background:var(--ink);color:var(--paper)}#away h2{font-size:clamp(34px,8vw,48px)}#awayL{width:min(460px,90vw)}#awayL button{display:flex;gap:10px;align-items:center;width:100%;text-align:left}#awayL .nm{text-shadow:1px 1px 0 #000,-1px 0 0 #000,0 -1px 0 #000}
+@media(max-width:600px){.mp.touch #msg{top:auto;bottom:calc(224px + env(safe-area-inset-bottom))}#ask{top:auto;bottom:calc(290px + env(safe-area-inset-bottom))}#swatch{gap:4px}#lobby>div{gap:14px}.mark{font-size:12px}}
+</style>
+<section id="lobby" hidden>
+  <div id="gate">
+    <h2>함께하기</h2>
+    <div id="gateMe"><div id="who" class="stack"><label class="f" for="nick">닉네임<input id="nick" maxlength="8" autocomplete="off" spellcheck="false" placeholder="여덟 글자까지"></label><div class="stack" role="group" aria-label="내 색"><span class="hint">이름과 화살표 색</span><div id="swatch"></div></div></div></div>
+    <div class="pair">
+      <div class="stack"><p>방을 만들면 다섯 글자 코드가 나온다. 한 방에 6명까지 들어올 수 있다.</p><button class="go" id="makeB">방 만들기</button></div>
+      <div class="stack"><label class="f" for="codeI">방 코드<input id="codeI" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="받은 코드 입력"></label><button class="go alt" id="joinB">방 입장</button></div>
+    </div>
+    <p class="warn" id="gateN" role="alert"></p>
+    <p class="hint" id="gateS"></p>
+    <div><button id="gateX">돌아가기</button></div>
+  </div>
+  <div id="roomV" hidden>
+    <div class="row" style="justify-content:space-between;align-items:end"><div><p>방 코드</p><p id="codeV"></p></div><div class="row"><button id="copyB">코드 복사</button><button id="linkB" hidden>초대 링크 복사</button></div></div>
+    <div class="pair">
+      <div class="stack"><p id="count"></p><ol id="people" class="men"></ol></div>
+      <div class="stack">
+        <div id="roomMe"></div>
+        <div class="row" style="justify-content:start"><button id="micL">마이크 켜기</button><button id="earL">헤드폰 끄기</button></div>
+        <p class="hint" id="voiceN"></p>
+      </div>
+    </div>
+    <div class="row" style="justify-content:start;align-items:end">
+      <div id="hostV" class="row" style="align-items:end"><label class="f" for="fromS">시작 레벨<select id="fromS"><option value="1">1 백룸</option><option value="2">2 지하 주차장</option><option value="3">3 수중 공포증</option><option value="5">4 낙원</option><option value="6">5 안전한 마트</option><option value="7">6 지하실</option></select></label><button class="go" id="goB">게임 시작</button></div>
+      <p id="guestV">방장이 시작하기를 기다리는 중.</p>
+      <div id="lateV" hidden><button class="go" id="lateB">진행 중인 게임에 참가</button></div>
+      <button id="leaveB">방 나가기</button>
+    </div>
+  </div>
+</section>
+<section id="away" hidden>
+  <h2 id="awayT"></h2><p id="awayP"></p><p id="awayS"></p><ol id="awayL" class="men"></ol><p id="awayN" role="status"></p>
+  <div class="row"><button class="go" id="againB" hidden></button><button id="backB" hidden>대기실로</button><button id="leaveA">방 나가기</button></div>
+</section>
+<div id="marks" aria-hidden="true"></div>
+<div id="squad" hidden><ul id="talkers" aria-label="말하는 팀원"></ul><ol id="team" aria-label="팀원"></ol><div id="voiceB"><button id="micB" tabindex="-1">마이크 꺼짐</button><button id="earB" tabindex="-1" class="on">헤드폰 켜짐</button></div></div>
+<div id="ask" role="alertdialog" aria-labelledby="askT" hidden><span id="askT"></span><button id="askB">동의 <kbd class="desk">H</kbd></button></div>
+
+<style>
+#pads{display:none}.touch[data-mode=play] #pads{display:block}
+#stick{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border:4px solid #fff3c480;opacity:0;pointer-events:none;border-radius:50%}
+#stick.on{opacity:1}#knob{position:absolute;inset:26px;background:#fff3c4b0;border-radius:50%}
+#fire{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:92px;height:92px;border-radius:50%;background:#c8321ee6;touch-action:none;font-weight:700;padding:0}
+.pad{position:fixed;width:68px;height:68px;border-radius:50%;background:#171205c8;padding:0;touch-action:none}.pad[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+#jump{right:calc(max(18px,env(safe-area-inset-right)) + 104px);bottom:calc(22px + env(safe-area-inset-bottom))}
+#duck{right:max(26px,env(safe-area-inset-right));bottom:calc(132px + env(safe-area-inset-bottom))}
+#tools{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));display:flex;gap:8px}
+#safe{position:fixed;padding-top:env(safe-area-inset-top);visibility:hidden}
+#tools button{padding:6px 12px;min-height:44px;background:#171205b8}
+</style>
+<div id="glare"></div>
+<div id="safe"></div>
+<div id="pads">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="tools"><button id="mapB">지도</button><button id="pauseB">멈춤</button></div>
+  <button class="pad" id="jump">점프</button><button class="pad" id="duck" aria-pressed="false">앉기</button>
+  <button id="fire">공격</button>
+</div>
+<script src="sprites.js"></script>
+<script src="voices.js"></script>
+<script src="game.js"></script>
+<script src="house.js"></script>
+<script src="woods.js"></script>
+<script src="fire.js"></script>
+<script src="mart.js"></script>
+<script src="suit.js"></script>
+<script src="lib/peerjs.min.js"></script>
+<script src="link.js"></script>
+<script src="net.js"></script>
+<script src="talk.js"></script>
+<script src="cellar.js"></script>
+</body>
+</html>
