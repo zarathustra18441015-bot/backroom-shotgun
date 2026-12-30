@@ -8,7 +8,7 @@ const MP = {
   take: 26, give: .7,        // 이 거리(칸) 안의 적을 맡는다 / 다른 사람이 이 비율보다 가까우면 넘긴다
   stale: 3000,               // 맡은 사람에게서 이만큼(ms) 소식이 없는 적은 다시 주인을 찾는다
   ask: 25,                   // 구출 신호가 유지되는 시간(초)
-  ver: 1
+  ver: 2
 };
 const COLORS = [['빨강', '#ff6a57'], ['주황', '#ffa033'], ['연두', '#a5e04a'], ['초록', '#3ddc84'], ['하늘', '#45d5f2'], ['파랑', '#7ba4ff'], ['보라', '#c493ff'], ['분홍', '#ff8ccf'], ['흰색', '#ffffff']];
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', D64 = {}; for (let i = 0; i < 64; i++) D64[B64[i]] = i;
@@ -30,7 +30,7 @@ const net = (() => {
   let api = null, state = 'wait', rm = null, off = [], code = '', making = false, halt = false, waitMsg = ''; // state: wait 확인 중, ok 쓸 수 있음, no 쓸 수 없음
   const mates = new Map(), dead = new Set(), hits = new Map(); let ids = new Map(), log = [], born = [], seq = 0, dyn = 0, rot = 0, hidden = false, fresh = false;
   let status = 0, spot = ENDST, runKey = 0, need = 0, needT = 0, lastTick = 0, lastClaim = 0, lastHud = 0, shots = 0, ask = null, body = null, t0 = 0, picked = false, tickN = 0, lostT = 0, sentTo = {};
-  const now = () => performance.now(), N1 = {}; // status: 0 대기실, 1 플레이, 2 쓰러짐, 3 탈출, 4 이동 중
+  let oldV = 0; const now = () => performance.now(), N1 = {}; // status: 0 대기실, 1 플레이, 2 쓰러짐, 3 탈출, 4 이동 중
   const self = {
     on: false, me: 1, by: 0, apply: false, pop: false, open: false, eye: null, g: [0, 0, 0, 1], nick: store.get('nick', ''), color: 0, get code() { return code; }, get state() { return state; }, get status() { return status; }, get log() { return log; }, get need() { return need; }, get direct() { return !!api?.direct; }, get api() { return api; }, get ask() { return ask; }, mates, dead, get key_() { return runKey; }
   };
@@ -57,7 +57,7 @@ const net = (() => {
     off = [r.onPeers(c => { for (const p of c.left) gone(p); for (const p of c.joined) hear(p); for (const p of c.updated) hear(p); if (self.on) settle(); }, () => { if (rm === r) quit('방과의 연결이 끊겼다.'); })];
     r.presence({ v: MP.ver, nm: self.nick, cl: self.color, sl: 0, t0 }).catch(() => { });
     const end = now() + 4200; while (now() < end) { await wait(120); if (rm !== r) throw ''; if (list().length && now() > end - (direct() ? 3300 : 3000)) break; if (make && (direct() || now() > end - 2600)) break; }
-    const L = list(); if (make && L.length) { drop(); return false; } if (!make && !L.length) { drop(); throw '그 코드의 방을 찾지 못했다. 방을 만든 사람이 아직 방 안에 있는지 확인하자.'; }
+    const L = list(); if (make && L.length) { drop(); return false; } if (!make && !L.length && oldV) { const o = oldV; drop(); oldV = 0; throw o > MP.ver ? '이 화면이 옛 버전이다. 페이지를 새로고침한 뒤 다시 들어가자.' : '방장의 화면이 옛 버전이다. 방장이 페이지를 새로고침하고 방을 다시 만들어야 한다.'; } if (!make && !L.length) { drop(); throw '그 코드의 방을 찾지 못했다. 방을 만든 사람이 아직 방 안에 있는지 확인하자.'; }
     if (L.length >= MP.max) { drop(); throw `방이 가득 찼다. 한 방에는 ${MP.max}명까지 들어갈 수 있다.`; }
     self.me = slot && !bySlot(slot) ? slot : [1, 2, 3, 4, 5, 6].find(n => !bySlot(n)); self.on = true; if (!picked || L.some(m => m.cl === self.color)) { const free = COLORS.map((_, i) => i).filter(i => !L.some(m => m.cl === i)); if (L.some(m => m.cl === self.color)) self.color = free[Math.random() * free.length | 0]; }
     const H = L[0]; if (H && H.g) { self.g = H.g.slice(); fresh = H.g[2] > 0; } tick(true); store.set('nick', self.nick); return true;
@@ -88,7 +88,7 @@ const net = (() => {
 
   /* ===== 듣기 ===== */
   function hear(p) {
-    if (p.sameTab || p.kind === 'agent') return; const s = p.presence; if (!s || s.v !== MP.ver) return; let m = mates.get(p.peer);
+    if (p.sameTab || p.kind === 'agent') return; const s = p.presence; if (!s) return; if (s.v !== MP.ver) { if (typeof s.v === 'number') oldV = s.v; return; } let m = mates.get(p.peer);
     if (!m) { m = { mate: true, peer: p.peer, sl: 0, last: 0, x: 0, y: 0, a: 0, z: 0, cr: 0, an: 0, vx: 0, vy: 0, nx: 0, ny: 0, na: 0, nz: 0, key: -1, ready: false, status: 0, hp: 100, shots: 0, flash: 0, voice: 0, at: now() }; mates.set(p.peer, m); }
     const num = (v, a, b, d = 0) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d, was = m.sl;
     m.nm = cut20(s.nm) || '탐사자'; m.cl = num(s.cl, 0, COLORS.length - 1) | 0; m.t0 = num(s.t0, 0, 1e15); clockIn(m, s.tm); m.sl = num(s.sl, 0, MP.max) | 0; if (Array.isArray(s.g) && s.g.length === 4) m.g = s.g.map(v => num(v, 0, 2 ** 31) | 0);
@@ -113,7 +113,7 @@ const net = (() => {
   /* ===== 말하기 ===== */
   function did(type, ...v) { if (!self.on || self.apply || self.pop || !status) return; emit(type, runKey, ...v); }
   const emit = (type, ...v) => { log.push([++seq, type, ...v]); born.push(now()); if (log.length > 400) { log.splice(0, 100); born.splice(0, 100); } };
-  const enc = e => put64(e.id, 3) + B64[e.k * 8 + max(0, STS.indexOf(e.st))] + put64(clamp(round(e.x * 16), 0, 4095), 2) + put64(clamp(round(e.y * 16), 0, 4095), 2) + B64[clamp(ceil(e.hp / TYPES[e.k].hp * 63), 1, 63)] + B64[clamp(e.k === 2 ? floor(e.sk) : round((e.z || 0) * 12), 0, 63)] + B64[(e.burn > 0 ? 1 : 0) | (e.frozen ? 2 : 0) | (e.md === 'dive' ? 4 : 0) | (e.seen ? 8 : 0) | (e.guard ? 16 : 0)];
+  const enc = e => put64(e.id, 3) + B64[(e.k & 7) * 8 + max(0, STS.indexOf(e.st))] + put64(clamp(round(e.x * 16), 0, 4095), 2) + put64(clamp(round(e.y * 16), 0, 4095), 2) + B64[clamp(ceil(e.hp / TYPES[e.k].hp * 63), 1, 63)] + B64[clamp(e.k === 2 ? floor(e.sk) : round((e.z || 0) * 12), 0, 63)] + B64[(e.burn > 0 ? 1 : 0) | (e.frozen ? 2 : 0) | (e.md === 'dive' ? 4 : 0) | (e.seen ? 8 : 0) | (e.guard ? 16 : 0) | (e.k > 7 ? 32 : 0)];
   const near2 = e => { let b = 1e9; for (const m of here()) b = min(b, hypot(m.x - e.x, m.y - e.y)); return b; };
   function tick(force) {
     const t = now(); if (!rm || !force && t - lastTick < (api?.tick || MP.tick)) return; lastTick = t; tickN++; if (self.on) { flush(); if (t - lastClaim > 240) { lastClaim = t; claim(); } }
@@ -152,21 +152,22 @@ const net = (() => {
   function handAll() { if (!G) return; const P = alive(), by = new Map(); for (const e of G.en) if (e.hp > 0 && e.own === self.me) { let q = 0, b = 1e9; for (const m of P) { const d = hypot(m.x - e.x, m.y - e.y); if (d < b) { b = d; q = m.sl; } } if (!by.has(q)) by.set(q, []); by.get(q).push(e); } for (const [sl, L] of by) hand(L, sl); }
   const aim = (e, x, y) => { e.nx = x; e.ny = y; e.nz = e.z; e.nt = now(); e.buf = null; };
   function upsert(s, i, own, m = null) { // 전해 들은 적 하나. m: 이 적을 움직이는 사람(움직임을 이어 그릴 때)
-    const id = get64(s, i, 3); if (dead.has(id)) return null; const ks = D64[s[i + 3]] || 0, k = ks >> 3, st = STS[ks & 7], x = get64(s, i + 4, 2) / 16, y = get64(s, i + 6, 2) / 16, hp = (D64[s[i + 8]] || 1) / 63, z = D64[s[i + 9]] || 0, fl = D64[s[i + 10]] || 0; if (k > 6 || !(x > 0 && y > 0 && x < N && y < N)) return null;
+    const id = get64(s, i, 3); if (dead.has(id)) return null; const ks = D64[s[i + 3]] || 0, k = ks >> 3 | ((D64[s[i + 10]] || 0) & 32 ? 8 : 0), st = STS[ks & 7], x = get64(s, i + 4, 2) / 16, y = get64(s, i + 6, 2) / 16, hp = (D64[s[i + 8]] || 1) / 63, z = D64[s[i + 9]] || 0, fl = D64[s[i + 10]] || 0; if (k >= TYPES.length || !(x > 0 && y > 0 && x < N && y < N)) return null;
     let e = byId(id); if (!e) { if (id < 8192 || G.en.length > 900) return null; spawn(k, x, y, st); e = G.en[G.en.length - 1]; e.id = id; ids.set(id, e); aim(e, x, y); } if (e.hp <= 0 || e.k !== k) return null;
     if (e.own === self.me && own !== self.me && own !== 0) { if (own > self.me) return null; } // 둘이 함께 맡았다면 번호가 빠른 쪽
     const t = now(); if (e.nx === undefined) aim(e, e.x, e.y); const far = hypot(x - e.x, y - e.y) > 4; if (far) { e.buf = null; const ox = x - e.x, oy = y - e.y; e.x = x; e.y = y; if (e.seg) for (const q of e.seg) { q[0] += ox; q[1] += oy; } }
-    e.nx = x; e.ny = y; e.nt = t; e.seenT = t; e.own = own; const h1 = hp * TYPES[k].hp; if (h1 < e.hp - TYPES[k].hp * .03) e.hitT = max(e.hitT, .08); e.hp = h1; if (e.st !== st) { if (st === 'chase' && e.st === 'idle' && k !== 2 && hypot(x - G.x, y - G.y) < 16) voice(e, 1.1); if (st === 'rage') cry(e); e.st = st; e.t = .3; } if (k === 2) e.sk = z; else if (flying(e) || k === 5) e.nz = z / 12; if (m) { if (!e.buf || e.bufOf !== m) { e.buf = [{ t: m.tm - 90, x: e.x, y: e.y, z: e.z || 0, a: 0 }]; e.bufOf = m; } put(e.buf, m.tm, x, y, e.nz ?? e.z ?? 0, 0); } else e.buf = null; e.burn = fl & 1 ? max(e.burn || 0, .6) : 0; e.frozen = !!(fl & 2); if (k === 6) e.md = fl & 4 ? 'dive' : 'fly'; if (fl & 8) e.seen = true; if (fl & 16) e.guard = 1; return e;
+    e.nx = x; e.ny = y; e.nt = t; e.seenT = t; e.own = own; const h1 = hp * TYPES[k].hp; if (h1 < e.hp - TYPES[k].hp * .03) e.hitT = max(e.hitT, .08); e.hp = h1; if (e.st !== st) { if (st === 'chase' && e.st === 'idle' && k !== 2 && hypot(x - G.x, y - G.y) < 16) voice(e, 1.1); if (st === 'rage') cry(e); if (k === 8 && st === 'wind' && hypot(x - G.x, y - G.y) < 20) { podCry(e, true); sfx.swell(x, y); } if (k === 7 && st === 'hit' && hypot(x - G.x, y - G.y) < 20) { sfx.birth(x, y); bleed(x, y, .5, 16, undefined, .8); } e.st = st; e.t = k === 8 && st === 'wind' ? GUT.fuse : .3; } if (k === 2) e.sk = z; else if (flying(e) || k === 5) e.nz = z / 12; if (m) { if (!e.buf || e.bufOf !== m) { e.buf = [{ t: m.tm - 90, x: e.x, y: e.y, z: e.z || 0, a: 0 }]; e.bufOf = m; } put(e.buf, m.tm, x, y, e.nz ?? e.z ?? 0, 0); } else e.buf = null; e.burn = fl & 1 ? max(e.burn || 0, .6) : 0; e.frozen = !!(fl & 2); if (k === 6) e.md = fl & 4 ? 'dive' : 'fly'; if (fl & 8) e.seen = true; if (fl & 16) e.guard = 1; return e;
   }
   function swarmFrom(s, m) { for (let i = 0; i + ELEN <= s.length; i += ELEN) upsert(s, i, m.sl, m); }
   function puppet(e, dt) { // 다른 사람의 기기가 움직이는 적을 따라 그린다
     if (e.nx === undefined || e.own === 0) { if (e.k === 3 && e.seg) wormBody(e); return; } const x0 = e.x, y0 = e.y, m = slots[e.own], zz = flying(e) || e.k === 5; if (e.buf && m && e.bufOf === m && m.T) { const s = sample(e.buf, m.T), k = 1 - Math.exp(-dt * 32); e.x += (s.x - e.x) * k; e.y += (s.y - e.y) * k; if (zz) e.z += (s.z - e.z) * k; } else { const k = 1 - Math.exp(-dt * 9); e.x += (e.nx - e.x) * k; e.y += (e.ny - e.y) * k; if (zz && e.nz !== undefined) e.z += (e.nz - e.z) * k; }
     const mv = hypot(e.x - x0, e.y - y0); e.an += mv * (e.k === 2 ? 1.1 : e.k === 1 ? 3.6 : e.k === 5 ? 1.6 : 2.7) + dt * (e.k === 6 ? 12 : .4); if (mv > .002) e.hd = atan2(e.y - y0, e.x - x0); if (e.k === 3) { e.ph += dt * 5; wormBody(e); }
-    if (e.k === 2 && e.sk >= 2 && (e.trT = (e.trT || 0) - dt) < 0) { e.trT = .055; e.tr.unshift([x0, y0]); e.tr.length = min(e.tr.length, 6); } if ((e.say -= dt) < 0) { e.say = rr(3, 8); if (e.st !== 'idle' && hypot(e.x - G.x, e.y - G.y) < 14) { if (e.k === 2 && stage !== 3 && random() < .6) sfx.say(TALK.far[random() * 4 | 0], e.x, e.y, 1); else voice(e, 1); } }
+    if (e.k === 2 && e.sk >= 2 && (e.trT = (e.trT || 0) - dt) < 0) { e.trT = .055; e.tr.unshift([x0, y0]); e.tr.length = min(e.tr.length, 6); } if (e.k === 8) { if (e.st === 'wind') e.t -= dt; podNoise(e, mv, dt, hypot(e.x - G.x, e.y - G.y)); } else if ((e.say -= dt) < 0) { e.say = rr(3, 8); if (e.st !== 'idle' && hypot(e.x - G.x, e.y - G.y) < 14) { if (e.k === 2 && stage !== 3 && random() < .6) sfx.say(TALK.far[random() * 4 | 0], e.x, e.y, 1); else voice(e, 1); } }
   }
   function mine(e) { if (!self.on) return true; if (e.own === 0) take(e); if (e.own !== self.me) return false; e.by = self.by || self.me; return true; }
   function hit(e, d, src) { e.hitT = .1; const h = hits.get(e.id) || { d: 0, a: 0, f: 0 }; h.d += d; h.a = src ? atan2(e.y - src.y, e.x - src.x) : atan2(e.y - G.y, e.x - G.x); if (!src) { h.f = 1; e.burn = max(e.burn || 0, .6); } hits.set(e.id, h); if (random() < .5) goo(e, e.x, e.y, flying(e) ? e.z : TYPES[e.k].h * .6, 2); }
-  function killed(e, by, n, sp) { dead.add(e.id); did('k', e.id, e.k, round(e.x * 16), round(e.y * 16), by, n, sp); }
+  function popped(e) { if (!self.on) return; dead.add(e.id); did('p', e.id, round(e.x * 16), round(e.y * 16)); }
+  function killed(e, by, n, sp) { dead.add(e.id); const a = self.apply; self.apply = false; try { did('k', e.id, e.k, round(e.x * 16), round(e.y * 16), by, n, sp); } finally { self.apply = a; } } // 전해 들은 폭발로 쓰러진 적도 알린다
 
   /* ===== 전해 들은 일 ===== */
   function handle(ev, m) {
@@ -177,9 +178,10 @@ const net = (() => {
     else if (type === 'f') { const f = G.fu[int(0)]; if (f && !f.gone && !f.pipe) quiet(() => { if (f.mim) dropFu(f); else { f.hp = 0; hurtFu(f, 1, true); } }); }
     else if (type === 'u') { const f = G.fu[int(0)]; if (f && !f.gone && !f.rev) quiet(() => { if (hypot(f.x - G.x, f.y - G.y) < 12) reveal(f); else dropFu(f); }); }
     else if (type === 'b') { const b = G.mush[int(0)]; if (b) quiet(() => burst(b)); }
+    else if (type === 'p') { const id = int(0); if (dead.has(id)) return; dead.add(id); const e = byId(id); if (e) { e.hp = 0; e.st = 'die'; e.t = 99; e.gone = true; } if (stage === 8) quiet(() => podBurst(int(1) / 16, int(2) / 16)); }
     else if (type === 'v') { const f = G.fu[int(0)]; if (f?.steam) quiet(() => ventSteam(f)); }
     else if (type === 'i') G.it.push({ k: 'food', n: clamp(int(0), 0, 7), x: int(1) / 16, y: int(2) / 16, z: .6, vz: 2.6, t: random() * 9 });
-    else if (type === 'k') { const id = int(0), k = clamp(int(1), 0, 6); if (dead.has(id)) return; dead.add(id); let e = byId(id); if (!e) { spawn(k, int(2) / 16, int(3) / 16); e = G.en[G.en.length - 1]; e.id = id; } e.x = int(2) / 16; e.y = int(3) / 16; if (e.k === 3) wormBody(e); fallen(e, int(4) === self.me, clamp(int(5), 0, 9), v[6] === 'ak' || v[6] === 'ft' ? v[6] : ''); }
+    else if (type === 'k') { const id = int(0), k = clamp(int(1), 0, TYPES.length - 1); if (dead.has(id)) return; dead.add(id); let e = byId(id); if (!e) { spawn(k, int(2) / 16, int(3) / 16); e = G.en[G.en.length - 1]; e.id = id; } e.x = int(2) / 16; e.y = int(3) / 16; if (e.k === 3) wormBody(e); fallen(e, int(4) === self.me, clamp(int(5), 0, 9), v[6] === 'ak' || v[6] === 'ft' ? v[6] : ''); }
     else if (type === 'h') for (let i = 0; i + 3 < v.length; i += 4) { const e = byId(v[i]); if (!e || e.hp <= 0 || e.own !== self.me) continue; self.by = m.sl; const d = clamp(v[i + 1] / 10, 0, 1500), a = v[i + 2] / 10; if (v[i + 3]) ignite(e, d); else hurt(e, d, 1, { x: e.x - cos(a), y: e.y - sin(a) }); if (e.hp > 0 && e.k === 5 && !e.seen) e.seen = true; self.by = 0; }
     else if (type === 'o' && typeof v[1] === 'string') for (let i = 0; i + ELEN <= v[1].length; i += ELEN) { const id = get64(v[1], i, 3), e0 = byId(id); if (e0 && e0.own === self.me && v[0] !== self.me) continue; const e = upsert(v[1], i, v[0] | 0); if (e && v[0] === self.me) take(e); }
   }
@@ -229,7 +231,7 @@ const net = (() => {
     if (sentTo[n] > now() - 1500) return; sentTo[n] = now(); emit('r', n, m.peer.slice(-6), status === 3 ? ENDST : stage, self.g[0]); tell(m.nm + '에게 구출 신호를 보냈다.'); sfx.pick(); tick(true);
   }
   const tell = t => { say(t, 3); if (mode === 'end') $('awayN').textContent = t; };
-  function askFrom(m, n, [tail, st, g]) { if (n !== self.me || !mySelf().endsWith(tail) || g !== self.g[0] || typeof st !== 'number' || status !== 1 && status !== 2 || st <= stage || !(st === ENDST || st > 1 && st < 8)) return; ask = { m, st, until: now() + MP.ask * 1000 }; sfx.chime(G.x, G.y); hud(true); }
+  function askFrom(m, n, [tail, st, g]) { if (n !== self.me || !mySelf().endsWith(tail) || g !== self.g[0] || typeof st !== 'number' || status !== 1 && status !== 2 || st <= stage || !(st === ENDST || st > 1 && st < 9)) return; ask = { m, st, until: now() + MP.ask * 1000 }; sfx.chime(G.x, G.y); hud(true); }
   function accept() { if (!ask || mode === 'card' || !(status === 1 || status === 2)) return; const { st, m } = ask; ask = null; $('ask').hidden = true; if (st === ENDST) return escape(); if (mode === 'pause') mode = 'play'; note(m.nm + '의 구출 신호를 받았다.'); descend(st); }
 
   /* ===== 매 화면 ===== */
@@ -276,7 +278,7 @@ const net = (() => {
     $('awayP').textContent = wipe ? (host() ? '가장 멀리 간 레벨에서 다시 시작할 수 있다.' : '방장이 다시 시작하기를 기다리는 중.') : won ? '초록색 문 너머로 계단이 이어지고, 바깥 공기가 들어온다.' : '아직 안에 남은 팀원에게 구출 신호를 보내면 함께 나올 수 있다. 번호 키를 눌러도 된다.';
     $('awayL').replaceChildren(...L.map(m => row(m, true))); const done = wipe || won; $('againB').hidden = !(host() && done); $('againB').textContent = wipe ? `레벨 ${levelNo(top())} 다시 도전` : '레벨 1부터 다시'; $('backB').hidden = !(host() && done); if (!done) $('awayN').textContent = $('awayN').textContent; const s = G.stats; $('awayS').textContent = `처치 ${s.kills}, 뚫은 벽 ${s.walls}, 시간 ${clock(G.t)}`;
   }
-  const top = () => max(1, stage, ...list().map(m => m.st < 8 && m.status ? m.st : 0));
+  const top = () => max(1, stage, ...list().map(m => m.st < 9 && m.status ? m.st : 0));
 
   /* ===== 대기실 화면 ===== */
   let page = 'gate';
@@ -311,9 +313,9 @@ const net = (() => {
   function wire() {
     $('withB').onclick = () => { sfx.init(); self.open = true; show('lobby'); view(self.on ? 'room' : 'gate', ''); }; $('gateX').onclick = () => { if (making) { halt = true; $('gateX').textContent = '취소하는 중'; return; } self.open = false; show('title'); }; $('makeB').onclick = () => go(true); $('joinB').onclick = () => go(false); $('codeI').onkeydown = e => { if (e.key === 'Enter') go(false); }; $('codeI').oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); };
     $('nick').oninput = () => { const v = cut20($('nick').value); if (v) { self.nick = v; if (self.on) { store.set('nick', v); tick(true); lsig = ''; paintLobby(); hud(true); } } }; $('nick').onblur = () => { if (self.nick) $('nick').value = self.nick; };
-    $('copyB').onclick = async () => { try { await navigator.clipboard.writeText(code); $('copyB').textContent = '복사했다'; } catch { $('copyB').textContent = '복사 안 됨'; } setTimeout(() => { $('copyB').textContent = '코드 복사'; }, 1600); }; $('linkB').onclick = async () => { const u = location.href.split('#')[0] + '#' + code; if (touch && navigator.share) { try { await navigator.share({ title: '나는 백룸에 빠졌다, 샷건과 함께', text: '방 코드 ' + code, url: u }); return; } catch (e) { if (e?.name === 'AbortError') return; } } try { await navigator.clipboard.writeText(u); $('linkB').textContent = '복사했다'; } catch { $('linkB').textContent = '복사 안 됨'; } setTimeout(linkName, 1600); }; linkName(); $('goB').onclick = () => { open(+$('fromS').value); lock(); }; $('lateB').onclick = () => { fresh = false; const L = list().filter(m => m.status === 1 || m.status === 4).map(m => m.st), st = L.length ? min(...L) : list()[0]?.st || self.g[2]; begin(clamp(st, 1, 7)); lock(); };
+    $('copyB').onclick = async () => { try { await navigator.clipboard.writeText(code); $('copyB').textContent = '복사했다'; } catch { $('copyB').textContent = '복사 안 됨'; } setTimeout(() => { $('copyB').textContent = '코드 복사'; }, 1600); }; $('linkB').onclick = async () => { const u = location.href.split('#')[0] + '#' + code; if (touch && navigator.share) { try { await navigator.share({ title: '나는 백룸에 빠졌다, 샷건과 함께', text: '방 코드 ' + code, url: u }); return; } catch (e) { if (e?.name === 'AbortError') return; } } try { await navigator.clipboard.writeText(u); $('linkB').textContent = '복사했다'; } catch { $('linkB').textContent = '복사 안 됨'; } setTimeout(linkName, 1600); }; linkName(); $('goB').onclick = () => { open(+$('fromS').value); lock(); }; $('lateB').onclick = () => { fresh = false; const L = list().filter(m => m.status === 1 || m.status === 4).map(m => m.st), st = L.length ? min(...L) : list()[0]?.st || self.g[2]; begin(clamp(st, 1, 8)); lock(); };
     for (const i of ['leaveB', 'leaveP', 'leaveA']) $(i).onclick = () => quit(); $('micL').onclick = $('micB').onclick = $('micP').onclick = () => talk.toggleMic(); $('earL').onclick = $('earB').onclick = $('earP').onclick = () => talk.toggleEar(); $('askB').onclick = accept; $('againB').onclick = () => { open($('away').className === 'lost' ? top() : 1); lock(); }; $('backB').onclick = () => open(0); $('whoB').onclick = () => { const p = $('pauseMe'); p.hidden = !p.hidden; if (!p.hidden) { p.append($('who')); swatches(); } };
     document.addEventListener('visibilitychange', () => { if (!self.on) return; if (document.hidden) { if (status === 1 && G) { flush(); handAll(); } hidden = true; } else { hidden = false; if (status === 1 && ready()) { for (const m of mates.values()) m.asked = 0; need = alive().length ? runKey : 0; needT = now(); } } tick(true); }); /* 자리를 비운 사이에 바뀐 맵은 돌아와서 다시 받는다 */ setInterval(() => { stayAwake(); if (self.on && (document.hidden || mode === 'title')) { tick(); paintLobby(); } if (self.on) putTicket(); }, 400);
   }
-  return Object.assign(self, { voice(s) { if (direct()) api.talk(s); }, earTo(v) { if (direct()) api.hear(v); }, list, here, alive, lead, mine, hit, killed, did, puppet, seed: seedOf, arrive, leave: leaveMap, escape, watch, frame, paint, marks: drawMarks, key, boot, wire, ticket, signal, accept, refresh() { sig = lsig = ''; hud(true); paintLobby(); $('micP').textContent = `마이크 ${talk.mic ? '끄기' : '켜기'}`; $('earP').textContent = `헤드폰 ${talk.ear ? '끄기' : '켜기'}`; }, putTicket, shot() { shots++; }, slow: () => self.on ? 1 + .8 * alive().filter(m => hypot(m.x - G.x, m.y - G.y) < 25).length : 1, nid: () => !self.on ? 0 : self.pop ? G.eid++ : self.me * 8192 + (dyn++ & 8191), tick, quit });
+  return Object.assign(self, { voice(s) { if (direct()) api.talk(s); }, earTo(v) { if (direct()) api.hear(v); }, list, here, alive, lead, mine, hit, killed, popped, did, puppet, seed: seedOf, arrive, leave: leaveMap, escape, watch, frame, paint, marks: drawMarks, key, boot, wire, ticket, signal, accept, refresh() { sig = lsig = ''; hud(true); paintLobby(); $('micP').textContent = `마이크 ${talk.mic ? '끄기' : '켜기'}`; $('earP').textContent = `헤드폰 ${talk.ear ? '끄기' : '켜기'}`; }, putTicket, shot() { shots++; }, slow: () => self.on ? 1 + .8 * alive().filter(m => hypot(m.x - G.x, m.y - G.y) < 25).length : 1, nid: () => !self.on ? 0 : self.pop ? G.eid++ : self.me * 8192 + (dyn++ & 8191), tick, quit });
 })();

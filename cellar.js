@@ -160,11 +160,3 @@ function foulWater(x, y, o, d, wx, wy, px, py, cz, hor, A, F, tm) {
   const R = 58 * L + foam * .74 + (m & 255) * .36 + di, Q = 70 * L + foam * .84 + (m >> 8 & 255) * .4 + di, B = 24 * L + foam * .42 + (m >> 16 & 255) * .3 + di; return (0xff000000 | (B > 255 ? 255 : B < 0 ? 0 : B) << 16 | (Q > 255 ? 255 : Q < 0 ? 0 : Q) << 8 | (R > 255 ? 255 : R < 0 ? 0 : R)) >>> 0;
 }
 
-const arrows = () => { // 점검용(#test): 화살표가 붙은 벽과 실제 출구 방향
-  const r = [], D = new Int16Array(N * N); bfs(D, G.ex.cx, G.ex.cy);
-  for (let c = 0; c < N * N; c++) for (let s = 0; s < 4; s++) { const f = face[c * 4 + s]; if (![T.arrowL, T.arrowR, T.arrowBL, T.arrowBR, T.arrowPL, T.arrowPR].includes(f)) continue; const lf = [T.arrowL, T.arrowBL, T.arrowPL].includes(f); const x = c % N - DX[s], y = floor(c / N) - DY[s], L = D[(y - DX[s]) * N + x + DY[s]] , R = D[(y + DX[s]) * N + x - DY[s]]; r.push({ x: x + .5 - DX[s] * .9, y: y + .5 - DY[s] * .9, a: atan2(DY[s], DX[s]), want: `왼쪽 ${L} 오른쪽 ${R}, 여기 ${D[y * N + x]}, 그림 ${lf ? '왼쪽' : '오른쪽'}` }); }
-  return r;
-};
-if (location.hash === '#test') window.backroom = { net, talk, get crowd() { return crowd; }, set crowd(v) { crowd = v; }, arrows, breakWall, fell, scareNear, breakRack, hurtRack, ignite, hurtFu, reveal, houseTick, clearLine, explode, hurtCar, blk, wetAt, get stage() { return stage; }, get g() { return G; }, get mode() { return mode; }, set mode(m) { mode = m; }, grid, get N() { return N; }, flow, step: update, draw, start, spawn, swarm, lamps, buf: () => out, size: () => [W, H], win, newGame, solid, save, keys };
-net.wire(); window.claude?.hot?.snapshot?.(save);
-window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);

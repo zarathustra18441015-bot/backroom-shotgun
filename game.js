@@ -1,5 +1,5 @@
 'use strict';
-// 엔진과 레벨 1(백룸), 레벨 2(지하 주차장). 레벨 3(수중 공포증)은 house.js, 레벨 4(낙원)는 woods.js, 레벨 5(안전한 마트)는 mart.js, 레벨 6(지하실)은 cellar.js, 화염방사기는 fire.js, 함께하기는 net.js와 talk.js에 있다.
+// 엔진과 레벨 1(백룸), 레벨 2(지하 주차장). 레벨 3(수중 공포증)은 house.js, 레벨 4(낙원)는 woods.js, 레벨 5(안전한 마트)는 mart.js, 레벨 6(지하실)은 cellar.js, 레벨 7(생명체의 내부)은 gut.js, 화염방사기는 fire.js, 함께하기는 net.js와 talk.js에 있다.
 /* ===== 조절하기 쉬운 값 ===== */
 const MAG = 7;                 // 탄창
 const PELLETS = 20;             // 한 발에 나가는 산탄 수
@@ -27,8 +27,8 @@ const RUSH = { every: .32, add: .8, max: 8, hit: 2 };
 // 페이스 리스의 말: reach칸 안으로 쫓아오면 말하기 시작하고 가까울수록 자주 말한다. 말한 뒤 warn초가 지나기 전에는 공격하지 못한다
 const TALK = { reach: 15, warn: .75, far: ['help', 'hello', 'hollow', 'helpme'], mid: ['please', 'hollow', 'wait', 'helpme'], near: ['run', 'please', 'run', 'help'] };
 const CARS = { chance: .06, hp: 160, radius: 5.5, enemy: 190, me: 72 }; // 자동차: 칸마다 있을 확률, 체력, 폭발 반경, 적/나에게 주는 최대 피해
-let stage = 1; // 1: 백룸, 2: 지하 주차장, 3: 수중 공포증(집 안), 4: 수중 공포증(집 밖), 5: 레벨 4 낙원, 6: 레벨 5 안전한 마트, 7: 레벨 6 지하실
-const withFu = () => stage === 3 || stage === 6 || stage === 7; // 쏘고 부딪힐 수 있는 기물이 있는 레벨
+let stage = 1; // 1: 백룸, 2: 지하 주차장, 3: 수중 공포증(집 안), 4: 수중 공포증(집 밖), 5: 레벨 4 낙원, 6: 레벨 5 안전한 마트, 7: 레벨 6 지하실, 8: 레벨 7 생명체의 내부
+const withFu = () => stage === 3 || stage === 6 || stage === 7 || stage === 8; // 쏘고 부딪힐 수 있는 기물이 있는 레벨
 
 /* ===== 수학 ===== */
 const { min, max, abs, sin, cos, sqrt, floor, ceil, atan2, PI } = Math, TAU = PI * 2;
@@ -63,7 +63,8 @@ function buildCmap(r, g, b, a) {
   for (let l = 0; l <= LV; l++) for (let i = 1; i < 256; i++) {
     const f = full[i] ? 1 : l / LV, w = 1 - f;
     let R, G, B; // 1층은 누렇게, 주차장은 푸르스름하게 어두워진다
-    if (stage === 7) { R = pal[i * 3] * f + 5 * w; G = pal[i * 3 + 1] * f * (.95 + .05 * f) + 6 * w; B = pal[i * 3 + 2] * f * (.86 + .14 * f) + 4 * w; }
+    if (stage === 8) { R = pal[i * 3] * f * (.9 + .1 * f) + 11 * w; G = pal[i * 3 + 1] * f * (.82 + .18 * f) + 2 * w; B = pal[i * 3 + 2] * f * (.86 + .14 * f) + 5 * w; }
+    else if (stage === 7) { R = pal[i * 3] * f + 5 * w; G = pal[i * 3 + 1] * f * (.95 + .05 * f) + 6 * w; B = pal[i * 3 + 2] * f * (.86 + .14 * f) + 4 * w; }
     else if (stage === 1) { R = pal[i * 3] * f + 8 * w; G = pal[i * 3 + 1] * f * (.94 + .06 * f) + 6 * w; B = pal[i * 3 + 2] * f * (.78 + .22 * f) + 3 * w; }
     else if (stage === 3) { R = pal[i * 3] * f * (.74 + .26 * f) + 3 * w; G = pal[i * 3 + 1] * f + 8 * w; B = pal[i * 3 + 2] * f * (.93 + .07 * f) + 8 * w; }
     else { R = pal[i * 3] * f * (.8 + .2 * f) + 3 * w; G = pal[i * 3 + 1] * f * (.93 + .07 * f) + 5 * w; B = pal[i * 3 + 2] * f + 7 * w; }
@@ -174,7 +175,7 @@ const CROWD = { mob: .17, nodes: [0, 1, 2, 3, 4, 5], mart: [9, 10, 10, 11, 11, 1
 const mob = n => round(n * (1 + CROWD.mob * (crowd - 1)));
 const DX = [1, -1, 0, 0], DY = [0, 0, 1, -1]; // 진행 방향 k로 들어가면 면 k에 닿는다
 let floorT = [], dmg = new Map(), lamps = [], G = null;
-const solid = (x, y) => { const g = grid[(y | 0) * N + (x | 0)]; return g > 0 && g !== 4 && (g !== 6 || inTrunk((y | 0) * N + (x | 0), x, y)); };
+const solid = (x, y) => { if (stage === 8) return gutSolid(x, y); const g = grid[(y | 0) * N + (x | 0)]; return g > 0 && g !== 4 && (g !== 6 || inTrunk((y | 0) * N + (x | 0), x, y)); };
 const blk = new Uint8Array(NN), hint = new Uint8Array(NN); // hint: 화살표가 그려진 벽. 절대 부서지지 않는다
 const tellHint = () => { if (!G.told.hint) { G.told.hint = 1; say(stage === 5 ? '화살표가 그려진 나무는 쓰러지지 않는다.' : '화살표가 그려진 벽은 부서지지 않는다.'); } };
 let ceilC = [], wetT = []; // 자동차가 막은 칸 / 칸별 천장 무늬 / 물웅덩이
@@ -184,7 +185,7 @@ const LOOK = {
   2: { amb: .062, att: .0098, near: .17, reach: .13, pow: .72, floor: slab, ceil: ceil2, on: lampOn2, off: lampOff2, jag: T.jag2, stud: T.stud2, rubble: rubble2, rim: ['grey', .92], deb: ['grey', 'steel', 'blue'], map: [126, 150, 186] }
 };
 const LS = 6, LR = 6, LB = LR * 2 * LS, LMS = new Float32Array(NN * LS * LS), LMD = new Float32Array(NN * LS * LS); let LN = N * LS, lmS = LMS.subarray(0, LN * LN), lm = LMD.subarray(0, LN * LN);
-const setSize = st => { const q = clamp(crowd, 1, 6) - 1; NODES = (st === 6 ? CROWD.mart[q] * 4 : st === 5 ? 17 : st === 7 ? 16 : st >= 3 ? 20 : 14) + (st === 4 || st >= 6 ? 0 : CROWD.nodes[q]); N = st === 7 ? CROWD.cellar[q] * 3 + 1 : NODES * STEP + 1; HC = st === 7 ? 1.84 : 2; // 레벨 5는 레벨 3의 세 배 넓이, 레벨 6은 천장이 낮다
+const setSize = st => { const q = clamp(crowd, 1, 6) - 1; NODES = (st === 6 ? CROWD.mart[q] * 4 : st === 5 ? 17 : st === 7 ? 16 : st >= 3 ? 20 : 14) + (st === 4 || st >= 6 ? 0 : CROWD.nodes[q]); N = st === 8 ? CROWD.gut[q] * 10 + 3 : st === 7 ? CROWD.cellar[q] * 3 + 1 : NODES * STEP + 1; HC = st === 7 ? 1.84 : 2; // 레벨 5는 레벨 3의 세 배 넓이, 레벨 6은 천장이 낮다
   LN = N * LS; lmS = LMS.subarray(0, LN * LN); lm = LMD.subarray(0, LN * LN); };
 
 const eZ = e => flying(e) ? e.z : min(TYPES[e.k].h * .85, 2.7), sees = e => clearLine(G.x, G.y, e.x, e.y, eyeZ(), eZ(e)); // 적과 내가 서로 보이는가
@@ -193,7 +194,7 @@ function clearLine(x0, y0, x1, y1, z0, z1) { // 두 점 사이가 벽에 막히�
   if (stage === 6) return martLine(x0, y0, x1, y1, z0, z1);
   let cx = x0 | 0, cy = y0 | 0; const ex = x1 | 0, ey = y1 | 0, dx = x1 - x0, dy = y1 - y0, sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, ax = min(1e9, abs(1 / dx)), ay = min(1e9, abs(1 / dy));
   let tx = (sx > 0 ? cx + 1 - x0 : x0 - cx) * ax, ty = (sy > 0 ? cy + 1 - y0 : y0 - cy) * ay;
-  for (let n = 0; n < 90; n++) { if (cx === ex && cy === ey) return true; if (tx < ty) { tx += ax; cx += sx; } else { ty += ay; cy += sy; } const g = grid[cy * N + cx]; if (g > 0 && g !== 4 && (g !== 6 || trunkCross(cy * N + cx, x0, y0, x1, y1))) return false; }
+  for (let n = 0; n < 90; n++) { if (cx === ex && cy === ey) return true; if (tx < ty) { tx += ax; cx += sx; } else { ty += ay; cy += sy; } const g = grid[cy * N + cx]; if (stage === 8 && tall8[cy * N + cx]) return false; if (g > 0 && g !== 4 && (g !== 6 || trunkCross(cy * N + cx, x0, y0, x1, y1))) return false; }
   return false;
 }
 function lightLamp(l) {
@@ -214,7 +215,7 @@ function bfs(dst, sx, sy, lim = 9999) {
 const none = () => new Array(N * N).fill(null);
 function generate(seed) {
   setSize(stage); grid.fill(0); seen.fill(0); trail.fill(0); lampAt.fill(0); blk.fill(0); hint.fill(0); wallHp.fill(WALL_HP); floorT = none(); ceilC = none(); wetT = none(); dmg = new Map(); lamps = []; texs.length = holed.length = BASE_TEX;
-  return stage === 7 ? cellar(seed) : stage === 6 ? mart(seed) : stage === 5 ? woods(seed) : stage === 4 ? sea(seed) : stage === 3 ? house(seed) : stage === 2 ? garage(seed) : rooms(seed);
+  return stage === 8 ? gut(seed) : stage === 7 ? cellar(seed) : stage === 6 ? mart(seed) : stage === 5 ? woods(seed) : stage === 4 ? sea(seed) : stage === 3 ? house(seed) : stage === 2 ? garage(seed) : rooms(seed);
 }
 function pickExit(sx, sy, R) { // 가장 먼 외벽 구역에 출구
   bfs(flow, sx | 0, sy | 0);
@@ -231,9 +232,9 @@ function markWay(sx, sy, ex, R) { // 출구 방향 화살표 낙서
     let k = 0; for (let q = 0; q < 4; q++) { const n = far[(y + DY[q]) * N + x + DX[q]]; if (n >= 0 && n < far[y * N + x]) { k = q; if (R() < .6) break; } }
     if (++since > 9) for (const s of R() < .5 ? [0, 1, 2, 3] : [3, 2, 1, 0]) {
       if (DX[s] * DX[k] + DY[s] * DY[k]) continue; let a = x, b = y, n = 0; while (n++ < 4 && !solid(a, b)) { a += DX[s]; b += DY[s]; }
-      const g = grid[b * N + a], inner = a > 0 && b > 0 && a < N - 1 && b < N - 1; if (!(g === 1 || g === 2 && inner)) continue;
+      const g = grid[b * N + a], inner = a > 0 && b > 0 && a < N - 1 && b < N - 1; if (!(g === 1 || g === 2 && inner)) continue; if (stage === 8 && !flat8(a, b, s, k)) continue;
       { const w = (b - DY[s]) * N + a - DX[s], q = DX[k] + DY[k] * N; if (!(far[w + q] >= 0 && far[w + q] < far[w])) continue; }
-      const right = -DY[s] * DX[k] + DX[s] * DY[k] > 0; face[(b * N + a) * 4 + s] = stage === 7 ? cellarMark(b * N + a, s, right) : stage === 3 ? wayMark(b * N + a, s, right) : stage === 1 ? (right ? T.arrowR : T.arrowL) : g === 1 ? (right ? T.arrowBR : T.arrowBL) : right ? T.arrowPR : T.arrowPL; hint[b * N + a] = 1; since = -floor(R() * 5); break;
+      const right = -DY[s] * DX[k] + DX[s] * DY[k] > 0; face[(b * N + a) * 4 + s] = stage === 8 ? gutMark(right) : stage === 7 ? cellarMark(b * N + a, s, right) : stage === 3 ? wayMark(b * N + a, s, right) : stage === 1 ? (right ? T.arrowR : T.arrowL) : g === 1 ? (right ? T.arrowBR : T.arrowBL) : right ? T.arrowPR : T.arrowPL; hint[b * N + a] = 1; since = -floor(R() * 5); break;
     }
     x += DX[k]; y += DY[k];
   }
@@ -424,7 +425,7 @@ function repaint(w) {
 }
 function breakWall(c, silent) {
   if (grid[c] === 7) return breakRack(c, silent);
-  if (grid[c] === 6) return fell(c, silent);
+  if (grid[c] === 6) return fell(c, silent); if (stage === 8) return tearFlesh(c, silent);
   if (!silent) net.did('w', c); const door = grid[c] === 5; grid[c] = 4; const x = c % N, y = floor(c / N), LK = LOOK[stage], j = door ? (stage === 7 ? T.redJag : T.doorJag) : stage === 7 ? cellarJag(c) : LK.jag[floor(hash(x, y) * 3)];
   for (let s = 0; s < 4; s++) { face[c * 4 + s] = j; const n = c + DX[s] + DY[s] * N; if (grid[n] === 1 && !(door && stage === 7)) face[n * 4 + s] = LK.stud; }
   if (!door) floorT[c] = LK.rubble;
@@ -488,7 +489,7 @@ const sfx = (() => {
     beat() { P(undefined, 0, () => { tn(0, .13, 'sine', 62, 40, .6); tn(.19, .14, 'sine', 55, 36, .45); }); },
     growl(x, y, k = 1) { P(x, y, (g, p) => { tn(0, .7, 'sawtooth', 74 * k, 46 * k, .3 * g, p, .08); tn(.03, .65, 'square', 51 * k, 38 * k, .16 * g, p, .1); nz(0, .6, 'bandpass', 420, 190, 2, .45 * g, p, .1); }); },
     zap(x, y) { P(x, y, (g, p) => { for (let k = 0; k < 4; k++) { const t = k * .05 + random() * .02; tn(t, .035, 'square', rr(1500, 3400), rr(900, 2000), .09 * g, p); nz(t, .03, 'highpass', 4000, 3000, 1, .2 * g, p); } }); },
-    die(x, y, t) { P(x, y, (g, p) => { if (t === 5) { tn(0, 1.6, 'sawtooth', 380, 48, .26 * g, p, .03); nz(0, 1.5, 'bandpass', 1700, 240, 3, 1.3 * g, p, .05); } else if (t === 6) { for (let k = 0; k < 6; k++) { const f = rr(1800, 4200); tn(k * .05, .5, 'sine', f, f * .6, .1 * g, p); } nz(0, .2, 'highpass', 3000, 1600, 1, .3 * g, p); } else if (t >= 3) { if (t === 3) nz(0, .16, 'bandpass', 900, 300, 2, .5 * g, p); else { for (let i = 0; i < 4; i++) nz(i * .12, .4, 'bandpass', rr(1800, 3200), rr(500, 900), 12, 1.6 * g, p, .04); nz(0, .9, 'lowpass', 700, 60, 1, .8 * g, p); } } else if (stage === 3) nz(0, .7, 'lowpass', 800, 110, 1, .6 * g, p, .08); else if (t === 2) { tn(0, 1.3, 'triangle', 190, 48, .4 * g, p, .02); tn(.05, 1.2, 'sine', 95, 30, .3 * g, p, .05); nz(0, .6, 'lowpass', 1200, 140, 1, .7 * g, p); } else if (t) { nz(0, .3, 'highpass', 5200, 2400, 1, .55 * g, p); for (let k = 0; k < 7; k++) tn(.02 + random() * .3, .07, 'triangle', rr(2200, 5200), rr(1800, 3000), .1 * g, p); } else { tn(0, .9, 'sawtooth', 120, 26, .3 * g, p, .03); nz(.1, .8, 'lowpass', 900, 90, 3, .8 * g, p, .1); } }); },
+    die(x, y, t) { P(x, y, (g, p) => { if (t === 7) { g = min(1, g * 1.6); tn(0, 2.6, 'sawtooth', 130, 26, .34 * g, p, .05); tn(.05, 2.3, 'square', 88, 20, .16 * g, p, .1); nz(0, 2.4, 'bandpass', 900, 120, 2, 1.3 * g, p, .06); for (let k = 0; k < 9; k++) nz(.2 + k * .2, .16, 'bandpass', rr(300, 900), 160, 3, .8 * g, p, .02); } else if (t === 8) { nz(0, .3, 'lowpass', 1500, 160, 1, .9 * g, p); for (let k = 0; k < 6; k++) nz(.05 + k * .06, .04, 'bandpass', rr(1800, 3800), 1200, 5, .6 * g, p); tn(0, .6, 'sawtooth', 260, 70, .1 * g, p, .02); } else if (t === 5) { tn(0, 1.6, 'sawtooth', 380, 48, .26 * g, p, .03); nz(0, 1.5, 'bandpass', 1700, 240, 3, 1.3 * g, p, .05); } else if (t === 6) { for (let k = 0; k < 6; k++) { const f = rr(1800, 4200); tn(k * .05, .5, 'sine', f, f * .6, .1 * g, p); } nz(0, .2, 'highpass', 3000, 1600, 1, .3 * g, p); } else if (t >= 3) { if (t === 3) nz(0, .16, 'bandpass', 900, 300, 2, .5 * g, p); else { for (let i = 0; i < 4; i++) nz(i * .12, .4, 'bandpass', rr(1800, 3200), rr(500, 900), 12, 1.6 * g, p, .04); nz(0, .9, 'lowpass', 700, 60, 1, .8 * g, p); } } else if (stage === 3) nz(0, .7, 'lowpass', 800, 110, 1, .6 * g, p, .08); else if (t === 2) { tn(0, 1.3, 'triangle', 190, 48, .4 * g, p, .02); tn(.05, 1.2, 'sine', 95, 30, .3 * g, p, .05); nz(0, .6, 'lowpass', 1200, 140, 1, .7 * g, p); } else if (t) { nz(0, .3, 'highpass', 5200, 2400, 1, .55 * g, p); for (let k = 0; k < 7; k++) tn(.02 + random() * .3, .07, 'triangle', rr(2200, 5200), rr(1800, 3000), .1 * g, p); } else { tn(0, .9, 'sawtooth', 120, 26, .3 * g, p, .03); nz(.1, .8, 'lowpass', 900, 90, 3, .8 * g, p, .1); } }); },
     beacon(x, y, reach) { // reach가 있으면 벽을 넘어 멀리까지 들린다
       if (reach) { if (!ac || !on) return; const dx = x - G.x, dy = y - G.y, d = hypot(dx, dy), a = wrap(atan2(dy, dx) - G.a), g = .05 + .3 * clamp(1 - d / reach) ** 1.4, p = sin(a) * .85, far = abs(a) > 1.9 ? .7 : 1; tn(0, .55, 'sine', 880, 878, g * far, p, .02); tn(.16, .8, 'sine', 1174, 1172, g * .8 * far, p, .02); tn(.02, .5, 'triangle', 440, 439, g * .4 * far, p, .03); tn(.62, .9, 'sine', 1174, 1172, g * .22 * far, p, .05); return; }
       P(x, y, (g, p) => { tn(0, .5, 'sine', 880, 878, .2 * g, p, .02); tn(.16, .6, 'sine', 1174, 1172, .15 * g, p, .02); }); },
@@ -506,7 +507,7 @@ const sfx = (() => {
     boom(x, y) { P(x, y, (g, p) => { g = min(1, g * 1.8); nz(0, 1.9, 'lowpass', 3200, 50, .5, 1.6 * g, p); tn(0, 1.1, 'sine', 95, 22, 1.4 * g, p); nz(0, .12, 'highpass', 1800, 900, .5, .8 * g, p); for (let k = 0; k < 9; k++) tn(.35 + random() * 1.2, .12, 'triangle', rr(500, 1600), rr(300, 700), .08 * g, p); }); },
     splash() { P(undefined, 0, () => { nz(0, .17, 'bandpass', rr(900, 1500), 420, 1.2, .3, rr(-.2, .2), .012); nz(.05, .1, 'highpass', 3000, 2200, 1, .06); }); },
     drip() { P(undefined, 0, () => { const q = rr(-.8, .8), f = rr(1100, 1900); tn(0, .05, 'sine', f * .7, f, .06, q); tn(.16, .05, 'sine', f * .7, f, .025, -q); tn(.33, .05, 'sine', f * .7, f, .012, q); }); },
-    scene(st) { if (hum) { hum.gain.value = [0, .02, .009, 0, 0, 0, .016, .012][st]; sea.gain.setTargetAtTime([0, 0, 0, .34, .5, .2, .05, .3][st], ac.currentTime, .05); this.flame(false); } this.muffle(false); },
+    scene(st) { if (hum) { hum.gain.value = [0, .02, .009, 0, 0, 0, .016, .012, 0][st]; sea.gain.setTargetAtTime([0, 0, 0, .34, .5, .2, .05, .3, .13][st], ac.currentTime, .05); this.flame(false); } this.muffle(false); },
     muffle(v) { if (muf) muf.frequency.setTargetAtTime(v ? 420 : 20000, ac.currentTime, .12); },
     knock(x, y, k = 1) { P(x, y, (g, p) => { const f = rr(.8, 1.25); g *= 1.5 * k; tn(0, .13, 'sine', 210 * f, 92 * f, .5 * g, p); nz(0, .06, 'bandpass', 720 * f, 330, 2.4, .75 * g, p); if (random() < .45) { const t = rr(.09, .22); tn(t, .1, 'sine', 170 * f, 80 * f, .22 * g, p); nz(t, .05, 'bandpass', 600 * f, 300, 2.4, .3 * g, p); } }); },
     slosh(k = 1) { P(undefined, 0, () => { const q = rr(-.7, .7); nz(0, 1.5, 'lowpass', 260, 760, .8, .3 * k, q, .5); nz(.5, 1.3, 'bandpass', 700, 280, .7, .2 * k, -q * .6, .4); }); },
@@ -557,6 +558,17 @@ const sfx = (() => {
       for (const [b, Q, w] of [[620, 5, 1], [1080, 8, .55], [2700, 11, .16]]) { const e = ac.createBiquadFilter(), eg = ac.createGain(); e.type = 'bandpass'; e.frequency.value = b; e.Q.value = Q; eg.gain.value = w; m.connect(e); e.connect(eg); eg.connect(g); }
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.3 * k, t + .8); g.gain.setValueAtTime(.3 * k, t + L * .55); g.gain.linearRampToValueAtTime(0, t + L); if (pan) { pan.pan.value = sin(wrap(atan2(y - G.y, x - G.x) - G.a)) * .7; g.connect(pan); pan.connect(out); } else g.connect(out);
     },
+    squish(x, y) { P(x, y, (g, p) => { nz(0, .15, 'lowpass', 1700, 240, 1.6, .85 * g, p); nz(.03, .13, 'bandpass', rr(500, 900), 1500, 4, .45 * g, p, .02); tn(0, .1, 'sine', 150, 60, .4 * g, p); }); },
+    tear(x, y) { P(x, y, (g, p) => { g = min(1, g * 1.4); nz(0, .8, 'bandpass', 700, 2100, 1.3, .8 * g, p, .2); nz(.1, 1, 'lowpass', 1500, 120, .8, 1.1 * g, p, .05); tn(0, .7, 'sine', 74, 26, 1 * g, p); for (let i = 0; i < 9; i++) nz(.1 + random() * .8, .08, 'bandpass', rr(300, 1100), 200, 4, .7 * g, p, .01); }); },
+    tread() { P(undefined, 0, () => { const q = rr(-.15, .15); nz(0, .13, 'lowpass', rr(500, 760), 150, 1.4, .34, q, .02); nz(.07, .09, 'bandpass', rr(700, 1100), 1700, 5, .14, q, .02); }); },
+    skitter(x, y, k = 1) { P(x, y, (g, p) => { g = min(3.4, Math.pow(g, .62) * 3.4) * k; for (let i = 0; i < 6; i++) { const t = i * .021 + random() * .008, f = rr(2100, 4700); nz(t, .02, 'bandpass', f, f * .6, 6, 1.1 * g, p); if (i & 1) tn(t, .018, 'square', f * .3, f * .2, .045 * g, p); } nz(0, .1, 'highpass', 5200, 3800, 1, .1 * g, p); }); },
+    queen(x, y, k = 1) { P(x, y, (g, p) => { g = min(1, g * 1.5); tn(0, 1.5, 'sawtooth', 62 * k, 41 * k, .3 * g, p, .2); tn(.04, 1.4, 'sawtooth', 65.5 * k, 39 * k, .22 * g, p, .25); nz(0, 1.5, 'bandpass', 330 * k, 180, 5, 1.2 * g, p, .3); for (let i = 0; i < 6; i++) { const t = .15 + random(), f = rr(120, 300) * k; tn(t, .1, 'sine', f, f * 1.7, .18 * g, p, .01); } }); },
+    birth(x, y) { P(x, y, (g, p) => { g = min(1, g * 1.4); nz(0, .5, 'bandpass', 380, 1500, 3, 1 * g, p, .12); nz(.42, .22, 'lowpass', 1800, 160, 1.5, 1.2 * g, p); tn(.42, .2, 'sine', 170, 48, .7 * g, p); for (let i = 0; i < 5; i++) nz(.5 + i * .07, .05, 'bandpass', rr(500, 1300), 300, 4, .6 * g, p, .01); }); },
+    swell(x, y) { P(x, y, (g, p) => { g = min(1, g * 1.5); for (let i = 0; i < 9; i++) { const f = 160 + i * 52; tn(i * .085, .1, 'sine', f, f * 1.8, .26 * g, p, .01); nz(i * .085, .05, 'bandpass', f * 3, f * 4, 4, .3 * g, p, .01); } }); },
+    pop(x, y) { P(x, y, (g, p) => { g = min(1, g * 1.9); nz(0, .7, 'lowpass', 2600, 90, .8, 1.5 * g, p); tn(0, .5, 'sine', 120, 28, 1.2 * g, p); nz(.02, .3, 'bandpass', 1300, 300, 2, .9 * g, p, .01); nz(.15, 1.6, 'highpass', 3600, 5600, .8, .24 * g, p, .1); for (let i = 0; i < 8; i++) nz(.12 + random() * .7, .07, 'bandpass', rr(400, 1300), 220, 4, .6 * g, p, .01); }); },
+    acid() { P(undefined, 0, () => { nz(0, .34, 'highpass', 3800, 6200, 1, .26, 0, .02); nz(0, .2, 'bandpass', 900, 500, 3, .2); }); },
+    heart() { P(undefined, 0, () => { tn(0, .34, 'sine', 52, 30, .5, -.1, .03); nz(0, .3, 'lowpass', 160, 60, 1, .5, -.1, .04); tn(.34, .42, 'sine', 44, 26, .38, .1, .03); nz(.34, .34, 'lowpass', 130, 50, 1, .36, .1, .04); }); },
+    bowel() { P(undefined, 0, () => { const q = rr(-.8, .8); for (let i = 0; i < 7 + random() * 6; i++) { const t = random() * 1.5, f = rr(70, 190); tn(t, rr(.1, .24), 'sine', f, f * rr(1.3, 2.1), .13, q, .03); } nz(0, 1.7, 'bandpass', 210, 420, 4, .3, q, .5); }); },
     gaze(k) { P(undefined, 0, () => { tn(0, .5, 'sawtooth', 38 + 14 * k, 30, .35 * k, 0, .12); tn(0, .5, 'sine', 56, 41, .5 * k, 0, .1); nz(0, .4, 'lowpass', 300, 90, 1, .6 * k, 0, .1); }); },
     lose() { P(undefined, 0, () => { tn(0, 1.8, 'sawtooth', 140, 22, .3, 0, .02); nz(0, 1.4, 'lowpass', 700, 60, 1, .6); }); }
   };
@@ -566,7 +578,7 @@ function speak(e, d) { // 거리에 맞는 말을 고른다. 등 뒤에서 다�
   const back = abs(wrap(atan2(e.y - G.y, e.x - G.x) - G.a)) > 1.9, L = back && d < 8 && random() < .4 ? ['behind'] : d > 9 ? TALK.far : d > 4.5 ? TALK.mid : TALK.near; let k = L[floor(random() * L.length)]; if (k === G.word && L.length > 1) k = L[(L.indexOf(k) + 1) % L.length];
   e.vr = e.vr || rr(.88, 1.02); G.word = k; G.spoke = e.spoke = G.t; e.talk = lerp(1.25, 3.4, clamp(d / TALK.reach)) + random() * .5; sfx.say(k, e.x, e.y, e.vr);
 }
-const voice = (e, k = 1) => e.k === 5 ? sfx.breath(e.x, e.y) : e.k === 6 ? sfx.chime(e.x, e.y, k > 1.4 ? 1.3 : 1) : e.k === 4 ? sfx.scrape(e.x, e.y, k) : e.k === 3 ? sfx.squelch(e.x, e.y) : stage === 3 ? 0 : e.k === 2 ? sfx.moan(e.x, e.y, k) : e.k ? sfx.zap(e.x, e.y) : sfx.growl(e.x, e.y, k);
+const voice = (e, k = 1) => e.k === 7 ? sfx.queen(e.x, e.y, k) : e.k === 8 ? sfx.skitter(e.x, e.y, 1) : e.k === 5 ? sfx.breath(e.x, e.y) : e.k === 6 ? sfx.chime(e.x, e.y, k > 1.4 ? 1.3 : 1) : e.k === 4 ? sfx.scrape(e.x, e.y, k) : e.k === 3 ? sfx.squelch(e.x, e.y) : stage === 3 ? 0 : e.k === 2 ? sfx.moan(e.x, e.y, k) : e.k ? sfx.zap(e.x, e.y) : sfx.growl(e.x, e.y, k);
 
 /* ===== 게임 상태 ===== */
 const $ = i => document.getElementById(i), cv = $('c'), cx2 = cv.getContext('2d', { alpha: false });
@@ -577,7 +589,7 @@ let msgT = 0; const say = (t, s = 3.2) => { if (net.apply) return; $('msg').text
 
 function newGame(seed = floor(random() * 2 ** 31), st = 1, carry) { // carry: 앞 층에서 가져오는 것
   if (!net.on) crowd = 1; net.pop = true; if (net.on) random = seeded(seed ^ 0x51f3); stage = st; let m; try { m = generate(seed); } finally { random = Math.random; } parts.length = 0; flowCell = -1;
-  G = { seed, x: m.sx, y: m.sy, a: m.sa, vx: 0, vy: 0, hp: 100, ammo: 0, armed: false, t: 0, bob: 0, cool: 0, act: '', actT: 0, hitDone: false, kick: 0, flash: 0, flashK: 0, shake: 0, pain: 0, gold: 0, heal: 0, healN: 0, mark: 0, dieT: 0, black: 0, spawnT: 14, beatT: 0, beaconT: 0, stepD: 0, buf: 0, z: 0, vz: 0, land: 0, jb: 0, cr: 0, tv: 0, ex: m.ex, en: [], it: m.gun ? [{ k: 'gun', x: m.gun[0], y: m.gun[1], z: 0, vz: 0, t: 0 }] : [], broken: [], cars: m.cars || [], fx: [], glow: [], fu: m.fu || [], near: [], hard: [], nearT: 0, eyes: m.eyes || [], wl: stage === 3 ? WATER : stage === 4 ? .1 : stage === 7 ? 0 : -9, fl: { st: 0, t: 26 }, ak: 0, air: 1, chokeT: 0, under: false, waveT: 3, siren: 0, sirT: 0, gazeT: 0, sink: 0, dripT: 2, spoke: -99, word: '', ft: 0, fOn: 0, fT: 0, gz: 0, lad: m.lad || [], deco: m.deco || [], paT: 25, dept: -1, dn: { t: CYCLE.night, night: true }, dk: 0, logs: m.logs || [], bush: m.bush || [], mush: m.mush || [], spore: [], sporeT: [0, 0], sporeN: 0, by: '', gate: m.gate || null, bars: m.bars || [], climb: null, pit: 0, fake: m.fake || [], vents: [], foulT: 0, ratT: 4, fSl: 0, ghost: null, ghostT: 16, diveT: 0, farT: 6, eid: 0, run: st === 1, stats: { kills: 0, shots: 0, hits: 0, walls: 0, cars: 0 }, told: {} };
+  G = { seed, x: m.sx, y: m.sy, a: m.sa, vx: 0, vy: 0, hp: 100, ammo: 0, armed: false, t: 0, bob: 0, cool: 0, act: '', actT: 0, hitDone: false, kick: 0, flash: 0, flashK: 0, shake: 0, pain: 0, gold: 0, heal: 0, healN: 0, mark: 0, dieT: 0, black: 0, spawnT: 14, beatT: 0, beaconT: 0, stepD: 0, buf: 0, z: 0, vz: 0, land: 0, jb: 0, cr: 0, tv: 0, ex: m.ex, en: [], it: m.gun ? [{ k: 'gun', x: m.gun[0], y: m.gun[1], z: 0, vz: 0, t: 0 }] : [], broken: [], cars: m.cars || [], fx: [], glow: [], fu: m.fu || [], near: [], hard: [], nearT: 0, eyes: m.eyes || [], wl: stage === 3 ? WATER : stage === 4 ? .1 : stage === 7 ? 0 : -9, fl: { st: 0, t: 26 }, ak: 0, air: 1, chokeT: 0, under: false, waveT: 3, siren: 0, sirT: 0, gazeT: 0, sink: 0, dripT: 2, spoke: -99, word: '', ft: 0, fOn: 0, fT: 0, gz: 0, lad: m.lad || [], deco: m.deco || [], paT: 25, dept: -1, dn: { t: CYCLE.night, night: true }, dk: 0, logs: m.logs || [], bush: m.bush || [], mush: m.mush || [], spore: [], sporeT: [0, 0], sporeN: 0, by: '', gate: m.gate || null, bars: m.bars || [], climb: null, pit: 0, fake: m.fake || [], vents: [], foulT: 0, ratT: 4, queens: m.queens || [], pools: [], quake: [], toxT: 0, tox: 0, hbT: 1, pulse: 0, gurT: 3, bangT: 0, fSl: 0, ghost: null, ghostT: 16, diveT: 0, farT: 6, eid: 0, run: st === 1, stats: { kills: 0, shots: 0, hits: 0, walls: 0, cars: 0 }, told: {} };
   if (st >= 2) { G.armed = true; G.ammo = MAG; if (carry) { G.ammo = carry.ammo; G.ak = carry.ak || 0; G.ft = carry.ft || 0; G.t = carry.t; G.stats = carry.stats; G.told = carry.told; G.run = carry.run; if (G.ammo < MAG && st !== 4) G.it.push({ k: 'shell', n: MAG, x: G.x + cos(G.a) * 1.6, y: G.y + sin(G.a) * 1.6, z: 0, vz: 0, t: 0 }); }
     for (const c of m.loot || []) G.it.push({ k: 'shell', n: 5, x: c[0], y: c[1], z: 0, vz: 0, t: random() * 9 }); for (const c of m.food || []) G.it.push({ k: 'food', n: c[2], x: c[0], y: c[1], z: 0, vz: 0, t: random() * 9 }); }
   if (net.on) { random = seeded(seed ^ 0x2b7e); try { populate(); } finally { random = Math.random; } } else if (st >= 2) populate(); net.pop = false; if (net.on) net.arrive(); if (img) repace();
@@ -587,7 +599,7 @@ function populate() {
   bfs(flow, G.x | 0, G.y | 0); flowCell = -1; const pool = [];
   for (let c = 0; c < N * N; c++) if (!grid[c] && !blk[c] && flow[c] > (stage === 2 ? 16 : 20)) pool.push(c);
   const pickC = () => pool[floor(random() * pool.length)], at = c => [c % N + .5, floor(c / N) + .5];
-  if (stage >= 3) return stage === 3 ? haunt(pickC, at) : stage === 5 ? wild(pickC, at) : stage === 6 ? stock(pickC, at) : stage === 7 ? lurk(pickC, at) : 0;
+  if (stage >= 3) return stage === 3 ? haunt(pickC, at) : stage === 5 ? wild(pickC, at) : stage === 6 ? stock(pickC, at) : stage === 7 ? lurk(pickC, at) : stage === 8 ? brood(pickC, at) : 0;
   if (stage === 2) { for (let k = 0; k < mob(22); k++) spawn(2, ...at(pickC())); spawnNear(2, 14, 24); return; }
   for (let k = 0; k < mob(25); k++) spawn(0, ...at(pickC()));
   for (let k = 0; k < mob(10); k++) { const c = pickC(), [x, y] = at(c); for (let n = 0; n < 1 + random() * 2; n++) spawn(1, x + rr(-.1, .1), y + rr(-.1, .1)); }
@@ -653,7 +665,7 @@ function attack() {
 const thru = [];
 const doorish = c => (grid[c] === 1 || grid[c] === 5) && !hint[c];
 function castWall(ox, oy, oz, a, sl) { // 산탄 한 알의 경로
-  thru.length = 0;
+  thru.length = 0; if (stage === 8) return castGut(ox, oy, oz, a, sl);
   const dx = cos(a), dy = sin(a); let cx = ox | 0, cy = oy | 0; const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, ax = min(1e9, abs(1 / dx)), ay = min(1e9, abs(1 / dy));
   let tx = (sx > 0 ? cx + 1 - ox : ox - cx) * ax, ty = (sy > 0 ? cy + 1 - oy : oy - cy) * ay;
   if (stage === 6 && grid[cy * N + cx] === 7) { const h = hgt[cy * N + cx]; if (oz + sl * min(tx, ty) < h) return { t: (h - oz) / sl, z: h, c: cy * N + cx, s: 0, u: 0, v: 0, g: 7 }; } // 딛고 선 선반의 윗면
@@ -681,7 +693,7 @@ function shoot() {
   if (bd === 99) for (const k of G.cars) { const t = rayCar(k, G.x, G.y, .5, G.a, 0); if (!k.dead && t < bd && t < 16 && clearLine(G.x, G.y, G.x + cos(G.a) * t, G.y + sin(G.a) * t)) { bd = t; sl = (.6 - oz) / t; } }
   if (bd === 99 && stage === 5) for (const m of G.mush) { const d = hypot(m.x - G.x, m.y - G.y); if (!m.st && d < bd && d < 18 && abs(wrap(atan2(m.y - G.y, m.x - G.x) - G.a)) < .03 + .26 / d && clearLine(G.x, G.y, m.x, m.y)) { bd = d; sl = (.28 - oz) / max(d, .5); } }
   const carHit = new Map(), fuHit = new Map(), mushHit = new Set(), racks = new Map(); sl = stage === 6 ? clamp(sl, -3, 1.6) : clamp(sl, -.9, .9);
-  const timber = new Map(), hurtE = new Map(), touched = new Set(), broke = new Set(); let near = null;
+  const flesh = new Map(), timber = new Map(), hurtE = new Map(), touched = new Set(), broke = new Set(); let near = null;
   const wide = ak ? AK.spread(min(30, bd < 99 ? bd : castWall(G.x, G.y, oz, G.a, sl).t)) : 0;
   for (let k = 0; k < (ak ? 1 : PELLETS); k++) {
     const q = ak ? sqrt(random()) * wide : k < SPREAD.core ? sqrt((k + .5) / SPREAD.core) * SPREAD.tight : SPREAD.tight + (SPREAD.wide - SPREAD.tight) * sqrt((k - SPREAD.core + random()) / (PELLETS - SPREAD.core)), w = ak ? random() * TAU : k * 2.4 + random() * .7, a = G.a + cos(w) * q, s = sl + sin(w) * q * (ak ? 1 : SPREAD.flat), h = castWall(G.x, G.y, oz, a, s);
@@ -703,13 +715,14 @@ function shoot() {
       for (let n = 0; n < few; n++) part(X - cos(a) * .05, Y - sin(a) * .05, Z, -cos(a) * rr(1, 4) + rr(-2, 2), -sin(a) * rr(1, 4) + rr(-2, 2), rr(-1, 3), rr(.15, .45), shade('fire', rr(.5, 1)), .025, 7);
     } else if (h.c >= 0) {
       const bx = X - cos(a) * .06, by = Y - sin(a) * .06; near = near || [X, Y, h.g];
-      if (h.g === 6) { const T = timber.get(h.c) || { d: 0, n: 0, t: h.t }; T.d += WP * fo(h.t) * pow; T.n++; timber.set(h.c, T); for (let n = 0; n < few + 1; n++) part(bx, by, Z, -cos(a) * rr(.5, 2.6) + rr(-1, 1), -sin(a) * rr(.5, 2.6) + rr(-1, 1), rr(-.3, 2), rr(.5, 1.5), shade(random() < .5 ? 'floor' : 'wood', rr(.3, .8)), rr(.025, .06)); }
+      if (stage === 8) { flesh.set(h.c, (flesh.get(h.c) || 0) + WP * fo(h.t) * pow); bleed(bx, by, Z, few + 1, a, .8); }
+      else if (h.g === 6) { const T = timber.get(h.c) || { d: 0, n: 0, t: h.t }; T.d += WP * fo(h.t) * pow; T.n++; timber.set(h.c, T); for (let n = 0; n < few + 1; n++) part(bx, by, Z, -cos(a) * rr(.5, 2.6) + rr(-1, 1), -sin(a) * rr(.5, 2.6) + rr(-1, 1), rr(-.3, 2), rr(.5, 1.5), shade(random() < .5 ? 'floor' : 'wood', rr(.3, .8)), rr(.025, .06)); }
       else if (h.g === 7) { racks.set(h.c, (racks.get(h.c) || 0) + WP * fo(h.t) * pow); rackChips(h.c, bx, by, Z, a, few + 1); }
       else if (doorish(h.c)) { const f = fo(h.t) * pow; touched.add(wound(h.c, h.s, h.u, h.v, (.35 + f * .65) * (.7 + random() * .5) * (ak ? 1.9 : .55))); wallHp[h.c] -= WP * f; if (wallHp[h.c] <= 0) broke.add(h.c); for (let n = 0; n < few; n++) part(bx, by, Z, -cos(a) * rr(.5, 2.4) + rr(-1, 1), -sin(a) * rr(.5, 2.4) + rr(-1, 1), rr(-.5, 2), rr(.4, 1.2), shade(h.g === 5 ? 'wood' : random() < .5 ? 'grey' : 'wall', rr(.5, .95)), rr(.025, .06)); if (ak || random() < .5) part(bx, by, Z, 0, 0, .15, rr(.3, .7), shade('grey', .75), .13, 0, 0, 1); }
       else { if (h.g === 2 && !G.told.conc) { G.told.conc = 1; say(stage === 2 ? '기둥과 외벽은 부서지지 않는다. 몸을 숨기기 좋다.' : '콘크리트 외벽은 부서지지 않는다.'); } for (let n = 0; n < few; n++) part(bx, by, Z, -cos(a) * rr(1, 4) + rr(-2, 2), -sin(a) * rr(1, 4) + rr(-2, 2), rr(-1, 3), rr(.15, .45), hint[h.c] ? shade('grey', rr(.5, .9)) : shade('fire', rr(.5, 1)), .025, 7); if (hint[h.c]) { tellHint(); near[2] = 2; } }
     } else if (h.t < 40) part(X, Y, stage === 6 ? max(Z, .03) : clamp(Z, .03, HC - .05), rr(-.4, .4), rr(-.4, .4), rr(-.2, .6), .5, shade('floor', .6), .07, 3);
   }
-  for (const w of touched) repaint(w); if (near) sfx.wall(near[0], near[1], near[2] === 2);
+  for (const w of touched) repaint(w); if (near) stage === 8 ? sfx.squish(near[0], near[1]) : sfx.wall(near[0], near[1], near[2] === 2); for (const [c, d] of flesh) hurtFlesh(c, d);
   if (touched.size && !broke.size && !hurtE.size && !G.told.wall) { G.told.wall = 1; say([...touched].some(w => w.door) ? (stage === 7 ? '붉은 문이 부서지고 있다. 조금만 더 쏘자.' : '잠긴 문이다. 몇 번 더 쏘면 부서진다.') : '벽이 패였다. 가까이서 계속 쏘면 뚫을 수 있다.'); }
   for (const c of broke) breakWall(c);
   for (const [c, T] of timber) chop(c, ak ? T.d : axe(c, T)); for (const m of mushHit) burst(m); for (const [c, d] of racks) hurtRack(c, d);
@@ -722,20 +735,20 @@ function shoot() {
 function tossAk() { // 빈 AK는 던져 버리고 다시 샷건을 든다
   const c = cos(G.a), n = sin(G.a); G.act = 'swap'; G.actT = 0; G.cool = .62; G.buf = 0; G.it.push({ k: 'junk', x: G.x + c * .5, y: G.y + n * .5, z: .9, vz: 1.6, vx: c * 2.6 - n * .9, vy: n * 2.6 + c * .9, t: 0 }); sfx.toss(); say('AK-47의 총알이 떨어졌다. 다시 샷건을 든다.');
 }
-function goo(e, x, y, z, n) { for (let k = 0; k < n; k++) e.k >= 5 ? part(x, y, z, rr(-1.6, 1.6), rr(-1.6, 1.6), rr(-.3, 2.4), rr(.6, 1.6), e.k === 5 ? shade(random() < .5 ? 'red' : 'wood', rr(.05, .4)) : shade('grey', rr(.75, 1)), rr(.02, .06), e.k === 5 ? 8 : 2, .1) : e.k === 4 ? part(x + rr(-.2, .2), y + rr(-.2, .2), z + rr(-.3, .3), rr(-.7, .7), rr(-.7, .7), rr(-.1, .7), rr(.5, 1.3), shade('stain', rr(.02, .12)), rr(.08, .2), -.2, 0, 1) : e.k === 2 || e.k === 3 ? part(x, y, z, rr(-1.6, 1.6), rr(-1.6, 1.6), rr(0, 2.6), rr(.5, 1.5), shade(random() < .5 ? 'pale' : 'stain', rr(.1, .7)), rr(.03, .09), 8, .1) : e.k ? part(x, y, z, rr(-2, 2), rr(-2, 2), rr(0, 3), rr(.3, .9), random() < .5 ? shade('glow', rr(.6, 1)) : shade('fire', rr(.4, 1)), rr(.02, .05), 8, .4) : part(x, y, z, rr(-1.4, 1.4), rr(-1.4, 1.4), rr(0, 2.4), rr(.6, 1.6), shade('stain', rr(.05, .5)), rr(.03, .08), 8, 0); }
+function goo(e, x, y, z, n) { for (let k = 0; k < n; k++) e.k >= 7 ? part(x + rr(-.15, .15), y + rr(-.15, .15), z + rr(-.2, .2), rr(-1.9, 1.9), rr(-1.9, 1.9), rr(-.2, 2.6), rr(.6, 1.7), e.k === 8 && random() < .5 ? shade('grey', rr(.5, 1)) : shade(random() < .75 ? 'red' : 'wall', rr(.1, .8)), rr(.03, .09), 8, .05) : e.k >= 5 ? part(x, y, z, rr(-1.6, 1.6), rr(-1.6, 1.6), rr(-.3, 2.4), rr(.6, 1.6), e.k === 5 ? shade(random() < .5 ? 'red' : 'wood', rr(.05, .4)) : shade('grey', rr(.75, 1)), rr(.02, .06), e.k === 5 ? 8 : 2, .1) : e.k === 4 ? part(x + rr(-.2, .2), y + rr(-.2, .2), z + rr(-.3, .3), rr(-.7, .7), rr(-.7, .7), rr(-.1, .7), rr(.5, 1.3), shade('stain', rr(.02, .12)), rr(.08, .2), -.2, 0, 1) : e.k === 2 || e.k === 3 ? part(x, y, z, rr(-1.6, 1.6), rr(-1.6, 1.6), rr(0, 2.6), rr(.5, 1.5), shade(random() < .5 ? 'pale' : 'stain', rr(.1, .7)), rr(.03, .09), 8, .1) : e.k ? part(x, y, z, rr(-2, 2), rr(-2, 2), rr(0, 3), rr(.3, .9), random() < .5 ? shade('glow', rr(.6, 1)) : shade('fire', rr(.4, 1)), rr(.02, .05), 8, .4) : part(x, y, z, rr(-1.4, 1.4), rr(-1.4, 1.4), rr(0, 2.4), rr(.6, 1.6), shade('stain', rr(.05, .5)), rr(.03, .08), 8, 0); }
 function hurt(e, d, kb, src = G) {
   if (net.on && !net.mine(e)) return net.hit(e, d, src);
   if (e.k === 5 && G.dk > .5) { e.hitT = .05; sfx.thud(e.x, e.y); if (!G.told.daySc) { G.told.daySc = 1; say('낮의 허수아비는 상처를 입지 않는다.'); } return; }
-  const T0 = TYPES[e.k], a = atan2(e.y - src.y, e.x - src.x); if (d > 18) { e.sk = 0; e.run = 0; } e.hp -= d; e.hitT = .1; e.vx += cos(a) * kb * d * .055; e.vy += sin(a) * kb * d * .055;
-  if (e.hp > 0) { if (d > 16 || e.k && e.k < 4 || e.k === 6) { e.st = 'pain'; e.t = e.k ? .3 : .26; } else if (e.st === 'idle') e.st = 'chase'; voice(e, 1.5); return; }
+  const T0 = TYPES[e.k], a = atan2(e.y - src.y, e.x - src.x); if (d > 18) { e.sk = 0; e.run = 0; } e.hp -= d; e.hitT = .1; e.vx += cos(a) * kb * d * .055; e.vy += sin(a) * kb * d * .055; if (e.k === 7) e.vx = e.vy = 0;
+  if (e.hp > 0) { if (e.k === 8 && e.st === 'wind' || e.k === 7 && (e.st === 'wind' || e.st === 'hit')) return; if (d > 16 || e.k && e.k < 4 || e.k === 6) { e.st = 'pain'; e.t = e.k ? .3 : .26; } else if (e.st === 'idle') e.st = 'chase'; voice(e, 1.5); return; }
   kill(e);
 }
 function kill(e) {
-  const T0 = TYPES[e.k], luck = stage === 6 ? MART.special : 1, by = net.on ? net.by || e.by || net.me : 0; // 특수 총기: 마트에서는 조금 더 잘 나온다
+  const T0 = TYPES[e.k], luck = stage === 6 ? MART.special : e.k === 7 ? 9 : 1, by = net.on ? net.by || e.by || net.me : 0; // 특수 총기: 마트에서는 조금 더 잘 나온다
   const n = random() < T0.drop ? T0.n : 0, sp = random() < (e.k === 3 ? AK.wormDrop : AK.drop) * luck ? 'ak' : stage !== 7 && random() < (e.k === 3 ? FLAME.wormDrop : FLAME.drop) * luck ? 'ft' : ''; if (net.on) net.killed(e, by, n, sp); fallen(e, by === net.me || !net.on, n, sp);
 }
 function fallen(e, mine, n, sp) { // 쓰러진 적. 떨어진 물건은 사람마다 따로 줍는다
-  const T0 = TYPES[e.k]; e.hp = min(e.hp, 0); e.st = 'die'; e.t = 0; sfx.die(e.x, e.y, e.k); goo(e, e.x, e.y, flying(e) ? e.z : T0.h * .6, flying(e) ? 7 : 22); if ((stage < 3 || stage >= 5) && e.k !== 6) splat(e.x, e.y, e.k === 1 ? .45 : .8, e.k === 1 ? 'steel' : 'stain', e.k === 1 ? .12 : .1);
+  const T0 = TYPES[e.k]; e.hp = min(e.hp, 0); e.st = 'die'; e.t = 0; sfx.die(e.x, e.y, e.k); goo(e, e.x, e.y, flying(e) ? e.z : T0.h * .6, flying(e) ? 7 : 22); if (e.k === 7) queenFell(e, mine); if ((stage < 3 || stage >= 5) && e.k !== 6) splat(e.x, e.y, e.k === 1 ? .45 : e.k === 7 ? 1.7 : .8, e.k === 1 ? 'steel' : e.k > 6 ? 'red' : 'stain', e.k === 1 ? .12 : .1);
   if (mine) { G.stats.kills++; const h0 = G.hp; G.hp = min(100, G.hp + T0.heal); G.healN = round(G.hp - h0); if (G.healN > 0) { G.heal = 1; sfx.heal(); } }
   if (n || (G.ammo === 0 && !G.it.some(i => i.k === 'shell'))) G.it.push({ k: 'shell', n: n || T0.n, x: e.x, y: e.y, z: .5, vz: 2.4, t: random() * 9 });
   if (sp && !G.it.some(i => i.k === sp)) G.it.push({ k: sp, x: e.x, y: e.y, z: .5, vz: 3, t: 0 });
@@ -769,12 +782,12 @@ function chaseFace(e, dt, see, d) { // 페이스 리스: 곧게 갈수록 겹겹
   return TYPES[2].sp + floor(e.sk) * RUSH.add;
 }
 function slide(o, dx, dy, r) {
-  if (stage === 5) return woodSlide(o, dx, dy, r); if (stage === 6 && o === G) return martSlide(dx, dy, r);
+  if (stage === 8) return gutSlide(o, dx, dy, r); if (stage === 5) return woodSlide(o, dx, dy, r); if (stage === 6 && o === G) return martSlide(dx, dy, r);
   const ok = (x, y) => !(solid(x - r, y - r) || solid(x + r, y - r) || solid(x - r, y + r) || solid(x + r, y + r));
   if (!ok(o.x, o.y)) { o.x += ((o.x | 0) + .5 - o.x) * .2; o.y += ((o.y | 0) + .5 - o.y) * .2; return; } // 벽에 끼면 칸 가운데로
   if (ok(o.x + dx, o.y)) o.x += dx; if (ok(o.x, o.y + dy)) o.y += dy;
 }
-function splashAt(n) { sfx.splash(); for (let k = 0; k < n; k++) part(G.x + cos(G.a) * .5 + rr(-.3, .3), G.y + sin(G.a) * .5 + rr(-.3, .3), .03, rr(-1, 1), rr(-1, 1), rr(1, 2.4), rr(.25, .5), shade('steel', rr(.5, .95)), rr(.02, .04), 9, 0); }
+function splashAt(n) { sfx.splash(); for (let k = 0; k < n; k++) part(G.x + cos(G.a) * .5 + rr(-.3, .3), G.y + sin(G.a) * .5 + rr(-.3, .3), .03, rr(-1, 1), rr(-1, 1), rr(1, 2.4), rr(.25, .5), shade(stage === 8 ? 'red' : 'steel', rr(.5, .95)), rr(.02, .04), 9, 0); }
 function update(dt) {
   G.t += dt; const dead = G.dieT > 0;
   for (const k of ['cool', 'buf', 'mark', 'jb']) G[k] = max(0, G[k] - dt);
@@ -794,15 +807,15 @@ function update(dt) {
     if (G.z > G.gz && !G.climb) { G.vz -= 11 * dt; G.z += G.vz * dt; if (G.z <= G.gz) { if (G.vz < -5) G.shake = max(G.shake, .4); G.z = G.gz; G.vz = 0; G.land = 1; if (stage === 6 && onTramp()) boing(keys.has('Space') || jumpHold ? MART.spring : MART.bounce); else stage === 3 || stage === 4 || wetAt(G.x, G.y) ? splashAt(14) : (stage === 5 && sfx.leaf(), sfx.land()); } }
     G.a = wrap(G.a + lookDX * .00055 * (1 + sens * .62) + G.tv * dt + (locked ? 0 : edge * 3 * dt)); lookDX = 0;
     const c = cos(G.a), n = sin(G.a), k = 1 - Math.exp(-dt * 11); const sp = PLAYER.speed * (stage < 3 || stage > 4 ? 1 : G.under ? .62 : stage === 3 ? .84 : .92) * (air ? 1 : lerp(1, PLAYER.crouch, G.cr) * (G.pit ? .62 : 1)); G.vx += ((c * f - n * s) * sp - G.vx) * k; G.vy += ((n * f + c * s) * sp - G.vy) * k;
-    const x0 = G.x, y0 = G.y; slide(G, G.vx * dt, G.vy * dt, PLAYER.r); carPush(G, PLAYER.r); if (stage === 4) seaWalk(dt); const mv = hypot(G.x - x0, G.y - y0); if (G.z <= G.gz && !G.climb) { G.bob += mv * 2.05; G.stepD += mv; if (G.stepD > 1.55) { G.stepD = 0; if (stage === 5) { if (G.cr < .5) sfx.leaf(); if (random() < .6) kickLeaves(G.x, G.y, 3); } else if (stage === 3 || stage === 4) { if (!G.under) { G.cr < .5 && sfx.wade(); wake(G.x, G.y); } } else if (G.pit) { stage === 6 ? (sfx.balls(), scatter(G.x, G.y, 6)) : (G.cr < .5 && sfx.wade(), foulSplash()); } else if (wetAt(G.x, G.y)) splashAt(G.cr < .5 ? 6 : 2); else if (G.cr < .5) sfx.step(); } }
+    const x0 = G.x, y0 = G.y; slide(G, G.vx * dt, G.vy * dt, PLAYER.r); carPush(G, PLAYER.r); if (stage === 4) seaWalk(dt); const mv = hypot(G.x - x0, G.y - y0); if (G.z <= G.gz && !G.climb) { G.bob += mv * 2.05; G.stepD += mv; if (G.stepD > 1.55) { G.stepD = 0; if (stage === 5) { if (G.cr < .5) sfx.leaf(); if (random() < .6) kickLeaves(G.x, G.y, 3); } else if (stage === 3 || stage === 4) { if (!G.under) { G.cr < .5 && sfx.wade(); wake(G.x, G.y); } } else if (G.pit) { stage === 6 ? (sfx.balls(), scatter(G.x, G.y, 6)) : (G.cr < .5 && sfx.wade(), foulSplash()); } else if (wetAt(G.x, G.y)) splashAt(G.cr < .5 ? 6 : 2); else if (G.cr < .5) stage === 8 ? sfx.tread() : sfx.step(); } }
     trail[(G.y | 0) * N + (G.x | 0)] = 1;
     if (mouseDown || fireBtn || keys.has('KeyP') || G.buf > 0) { if (G.cool <= 0 && G.armed) { G.buf = 0; attack(); } else if (!G.armed && G.buf > 0) { G.buf = 0; if (!G.told.bare) { G.told.bare = 1; say('맨손이다. 앞에 샷건이 떨어져 있다.'); } } }
-    if (hypot(G.ex.dx + .5 - G.x, G.ex.dy + .5 - G.y) < 1.12 && G.z < 1) return stage === 7 ? (net.on ? net.escape() : win()) : descend();
+    if (hypot(G.ex.dx + .5 - G.x, G.ex.dy + .5 - G.y) < 1.12 && G.z < 1) return stage === 8 ? (net.on ? net.escape() : win()) : descend();
     if (G.hp < 30 && (G.beatT -= dt) < 0) { G.beatT = .95; sfx.beat(); }
     if (stage !== 4 && (G.beaconT -= dt) < 0) { const R = LOOK[stage].beacon, d = hypot(G.ex.cx - G.x, G.ex.cy - G.y); G.beaconT = R ? lerp(1.5, 3, clamp(d / R)) : 2.6; if (d < (R || 17)) { sfx.beacon(G.ex.cx + .5, G.ex.cy + .5, R); if (!G.told.exit) { G.told.exit = 1; say(R ? '멀리서 신호음이 들린다. 소리가 커지는 쪽에 출구가 있다.' : '어디선가 신호음이 들린다. 출구가 가깝다.', 4.5); } } }
   } else { G.dieT += dt; if (net.on) net.watch(dt); else if (G.dieT > 1.7) return lose(); }
   if (stage !== 4 && (G.y | 0) * N + (G.x | 0) !== flowCell) reflow();
-  if (stage === 3) houseTick(dt); else if (stage === 4) seaTick(dt); else if (stage === 5) woodsTick(dt); else if (stage === 6) martTick(dt); else if (stage === 7) cellarTick(dt); flameTick(dt, dead); if (!live()) return;
+  if (stage === 3) houseTick(dt); else if (stage === 4) seaTick(dt); else if (stage === 5) woodsTick(dt); else if (stage === 6) martTick(dt); else if (stage === 7) cellarTick(dt); else if (stage === 8) gutTick(dt); flameTick(dt, dead); if (!live()) return;
   /* 무기 동작 */
   if (G.act) {
     G.actT += dt; const t = G.actT;
@@ -810,7 +823,7 @@ function update(dt) {
     else if (G.act === 'melee') {
       if (t > .15 && !G.hitDone) {
         G.hitDone = true; let n = 0; for (const e of G.en) { if (e.hp <= 0) continue; const d = hypot(e.x - G.x, e.y - G.y), a = abs(wrap(atan2(e.y - G.y, e.x - G.x) - G.a)); if (d < PLAYER.reach + TYPES[e.k].r && a < .85 && (e.k !== 6 || abs(e.z - eyeZ()) < 1) && sees(e)) { n++; sfx.thud(e.x, e.y); goo(e, lerp(G.x, e.x, .8), lerp(G.y, e.y, .8), flying(e) ? e.z : min(1.3, TYPES[e.k].h * .7), 6); hurt(e, PLAYER.melee, 2.4); } }
-        if (!n && stage === 3) n += clubHouse(); if (!n && stage === 5) n += clubTree(); if (!n && stage === 6) n += clubMart(); if (!n && stage === 7) n += clubCellar();
+        if (!n && stage === 3) n += clubHouse(); if (!n && stage === 5) n += clubTree(); if (!n && stage === 6) n += clubMart(); if (!n && stage === 7) n += clubCellar(); if (!n && stage === 8) n += clubGut();
         for (const c of G.cars) { const t = rayCar(c, G.x, G.y, .5, G.a, 0); if (t < 1.5 && !n) { n++; sfx.metal(c.x, c.y); hurtCar(c, PLAYER.melee); } }
         if (n) { G.mark = .16; G.shake = max(G.shake, .22); } else if (!(stage === 6 && G.z > 1) && solid(G.x + cos(G.a) * 1.1, G.y + sin(G.a) * 1.1)) { sfx.clang(); G.shake = max(G.shake, .16); }
       }
@@ -840,11 +853,11 @@ function update(dt) {
     if (e.st === 'die') { e.t += dt; if (abs(e.vx) + abs(e.vy) > .05) slide(e, e.vx * dt, e.vy * dt, .2); continue; }
     if (net.on && e.own !== net.me) { net.puppet(e, dt); continue; }
     if (e.k === 3) { worm(e, dt, dead); if (e.st !== 'idle') hunting += .12; continue; }
-    if (e.k >= 5) { e.k === 5 ? scarecrow(e, dt, dead) : tinker(e, dt, dead); continue; }
+    if (e.k >= 5) { if (e.hp > 0) (e.k === 5 ? scarecrow : e.k === 6 ? tinker : e.k === 7 ? queenTick : podTick)(e, dt, dead); continue; }
     const dx = G.x - e.x, dy = G.y - e.y, d = hypot(dx, dy), see = d < 22 && sees(e), up = aloft(e); if (e.st !== 'idle') hunting++;
     if ((e.say -= dt) < 0) { e.say = e.k === 4 ? rr(.7, 1.5) : rr(3, 8); if (d < 14 && e.k !== 2) voice(e, rr(.8, 1.1)); }
     if (e.k === 2 && e.st === 'chase' && !dead) { e.talk = (e.talk || 0) - dt; const pd = flow[(e.y | 0) * N + (e.x | 0)]; if (e.talk <= 0 && d < TALK.reach && pd >= 0 && pd < 26 && G.t - G.spoke > .5) speak(e, d); }
-    if (see && d < 11 && e.st !== 'idle' && !G.told['m' + e.k]) { G.told['m' + e.k] = 1; say(T0.intro, 4); }
+    if (see && d < 11 && e.st !== 'idle' && !G.told['m' + e.k]) { G.told['m' + e.k] = 1; say(stage === 8 && e.k === 4 ? '속이는 자다. 나무 상자 안에도 숨어 있다.' : T0.intro, 4); }
     let mx = 0, my = 0, sp = T0.sp;
     if (dead) { e.an += dt * 2; if (e.st !== 'idle') e.st = 'chase'; }
     else if (e.st === 'idle') {
@@ -881,7 +894,7 @@ function update(dt) {
     }
     if (e.st === 'idle' && e.go && hypot(e.x - x0, e.y - y0) < sp * dt * .4) e.t = 0;
   }
-  if (G.en.length > (stage === 6 ? 460 : stage === 3 || stage === 7 ? 120 : 70) * (net.on ? 2 : 1)) { const i = G.en.findIndex(e => e.st === 'die' && e.t > (e.k === 3 ? 2 : 5) && hypot(e.x - G.x, e.y - G.y) > 8); if (i >= 0) G.en.splice(i, 1); }
+  if (G.en.length > (stage === 6 ? 460 : stage === 3 || stage >= 7 ? 120 : 70) * (net.on ? 2 : 1)) { const i = G.en.findIndex(e => e.st === 'die' && e.t > (e.k === 3 ? 2 : 5) && hypot(e.x - G.x, e.y - G.y) > 8); if (i >= 0) G.en.splice(i, 1); }
   if (stage < 4 && G.armed && !dead && (G.spawnT -= dt) < 0) { G.spawnT = (stage === 2 ? rr(6, 11) : rr(9, 15)) * net.slow(); if (hunting < 4 && alive < mob(stage === 2 ? 32 : 46)) { if (stage === 3) { if (random() < .5) spawnNear(0, 12, 26); else swarmNear(); } else if (stage === 2) spawnNear(2); else if (random() < .55) spawnNear(0); else { spawnNear(1); if (random() < .5) spawnNear(1); } } }
   /* 자동차, 폭발, 물방울 */
   for (const k of G.cars) {
@@ -891,11 +904,11 @@ function update(dt) {
     if (fire && random() < dt * 34) part(x, y, rr(.6, .85), rr(-.25, .25), rr(-.25, .25), rr(.7, 1.7), rr(.25, .6), shade('fire', rr(.25, 1)), rr(.05, .13), -.6);
   }
   for (const o of G.fx) o.t += dt; G.fx = G.fx.filter(o => o.t < .72); for (const o of G.glow) o.t += dt; G.glow = G.glow.filter(o => o.t < 16);
-  if ((stage === 2 || stage === 7) && (G.dripT -= dt) < 0) { G.dripT = rr(.8, stage === 7 ? 2.2 : 4); sfx.drip(); }
+  if ((stage === 2 || stage >= 7) && (G.dripT -= dt) < 0) { G.dripT = rr(.8, stage >= 7 ? 2.2 : 4); sfx.drip(); }
   /* 입자 */
-  for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; if ((p.t -= dt) < 0) { parts.splice(i, 1); continue; } p.vz -= p.g * dt; const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, mt = stage === 6, bk = p.hot ? -.05 : -.3; if (mt ? tall(nx, p.y) > p.z : solid(nx, p.y)) p.vx *= bk; else p.x = nx; if (mt ? tall(p.x, ny) > p.z : solid(p.x, ny)) p.vy *= bk; else p.y = ny; p.z += p.vz * dt; const fz = mt ? shelfTop(p.x, p.y) : 0; if (p.z < fz + p.s * .5 && stage !== 4) { p.z = fz + p.s * .5; if (p.vz < 0) { p.vz = abs(p.vz) > .5 ? -p.vz * p.b : 0; p.vx *= .55; p.vy *= .55; } } if (p.z > HC - .02 && (stage < 4 || stage === 7)) { p.z = HC - .02; p.vz = 0; } if (p.st) p.s += dt * .25 * p.st; }
+  for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; if ((p.t -= dt) < 0) { parts.splice(i, 1); continue; } p.vz -= p.g * dt; const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, mt = stage === 6, bk = p.hot ? -.05 : -.3; if (mt ? tall(nx, p.y) > p.z : solid(nx, p.y)) p.vx *= bk; else p.x = nx; if (mt ? tall(p.x, ny) > p.z : solid(p.x, ny)) p.vy *= bk; else p.y = ny; p.z += p.vz * dt; const fz = mt ? shelfTop(p.x, p.y) : 0; if (p.z < fz + p.s * .5 && stage !== 4) { p.z = fz + p.s * .5; if (p.vz < 0) { p.vz = abs(p.vz) > .5 ? -p.vz * p.b : 0; p.vx *= .55; p.vy *= .55; } } if (p.z > HC - .02 && (stage < 4 || stage >= 7)) { p.z = HC - .02; p.vz = 0; } if (p.st) p.s += dt * .25 * p.st; }
   /* 형광등 깜빡임 */
-  for (const l of lamps) if (l.kind === 1 && (l.t -= dt) < 0) { l.v = l.v > .5 ? (random() < .5 ? .08 : .4) : 1; l.t = l.v > .5 ? (random() < .55 ? rr(.03, .14) : rr(.6, 3.5)) : rr(.03, .16); }
+  if (stage === 8) { for (const l of lamps) if (l.kind === 1) l.v = .62 + .38 * sin(G.t * 1.7 + l.ph); } else for (const l of lamps) if (l.kind === 1 && (l.t -= dt) < 0) { l.v = l.v > .5 ? (random() < .5 ? .08 : .4) : 1; l.t = l.v > .5 ? (random() < .55 ? rr(.03, .14) : rr(.6, 3.5)) : rr(.03, .16); }
 }
 
 /* ===== 화면 그리기 ===== */
@@ -972,9 +985,9 @@ function render(cam) {
   for (const { l, t } of G.glow) addLamp(lm, l, t < .6 ? .5 + 2.2 * (1 - t / .6) : (.34 + .16 * sin(t * 23) * sin(t * 9)) * clamp((16 - t) / 6));
   for (const e of G.en) if (e.k === 1 && e.hp > 0 && hypot(e.x - px, e.y - py) < 16) { const R = 2.3, f = .5 + .25 * sin(e.an * 9), x0 = max(0, (e.x - R) * LS | 0), x1 = min(LN - 1, (e.x + R) * LS | 0), y0 = max(0, (e.y - R) * LS | 0), y1 = min(LN - 1, (e.y + R) * LS | 0); for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const q = hypot((i + .5) / LS - e.x, (j + .5) / LS - e.y); if (q < R) lm[j * LN + i] += f * (1 - q / R); } }
   flameLight();
-  const LK = LOOK[stage], att = d => 1 / (1 + LK.att * d * d), fl = d => flash * .85 / (1 + .05 * d * d) + LK.near / (1 + LK.reach * d * d), wet = stage === 2 || stage === 7, tm = G.t;
+  const LK = LOOK[stage], att = d => 1 / (1 + LK.att * d * d), fl = d => flash * .85 / (1 + .05 * d * d) + LK.near / (1 + LK.reach * d * d), wet = stage === 2 || stage >= 7, tm = G.t;
   zb.fill(1e9); if (wet) pb.fill(0);
-  if (stage === 6) martBack(cam, dirx, diry, fl); else if (stage === 5) woodsBack(cam, dirx, diry, fl); else {
+  if (stage === 8) gutBack(cam, dirx, diry, plx, ply, att, fl); else if (stage === 6) martBack(cam, dirx, diry, fl); else if (stage === 5) woodsBack(cam, dirx, diry, fl); else {
   wallPass(cam, dirx, diry, plx, ply, att, fl); floorPass(cam, dirx, diry, plx, ply, att, fl, wet);
   }
   if (G.cars.length) { const cl = []; for (const k of G.cars) { const d = (k.x - px) * dirx + (k.y - py) * diry; if (d > -2.2 && d < 36) { cl.push([k, d]); if (!k.seen && d > 0 && d < 15 && clearLine(px, py, k.x, k.y)) k.seen = true; } } cl.sort((a, b) => a[1] - b[1]); if (wet) for (let i = cl.length - 1; i >= 0; i--) if (cl[i][1] < 16) drawCar(cl[i][0], cam, dirx, diry, att, fl, true); for (const [k] of cl) drawCar(k, cam, dirx, diry, att, fl, false); }
@@ -1006,7 +1019,7 @@ function render(cam) {
       sp = SPR[p + (o.st === 'die' ? 'd' + min(T0.dead - 1, floor(o.t / .13)) : o.st === 'pain' ? 'p' : o.st === 'wind' || o.st === 'rage' ? 'a0' : o.st === 'hit' ? 'a1' : 'w' + (floor(o.an) & 3))]; z = -.04; if (o.burn > 0) l = max(l, 21 + 4 * sin(tm * 21 + o.dir)); if (o.k === 4 && !(o.hitT > 0)) l *= .6; if (o.k === 2) { l = max(l, (g ? 9 : 17) / (1 + d * .035)); // 어둠 속에서도 얼굴은 희끄무레하게 떠오른다
       if (o.st !== 'die') z = .03 + .05 * sin(tm * 2.1 + o.dir); }
     }
-    if (stage === 7 && canal[(o.y | 0) * N + (o.x | 0)] && !flying(o)) z -= .3;
+    if (stage === 7 && canal[(o.y | 0) * N + (o.x | 0)] && !flying(o)) z -= .3; if (o.k === 8) { l = max(l, 9); if (o.st === 'wind') { sp = SPR[(o.an + tm * 12 | 0) & 1 ? 'co_a1' : 'co_a0']; if (o.t < .35) sp = SPR.co_a1; l = max(l, 20); } else if (o.st === 'pain') sp = SPR.co_p; } else if (o.k === 7) l = max(l, 7); if (G.quake.length) z += heaveAt(o.x, o.y);
     if (o.k === 5) { z = -.04 + (o.st === 'die' ? 0 : o.z); if (o.frozen && o.st !== 'die') sp = SPR.sc_s; } else if (o.k === 6) { z = o.z - .64; l = max(l, 20); if (o.md === 'dive' && o.st === 'chase') sp = SPR.tk_a1; }
     if (o.k === 4 && o.st !== 'die' && random() < .3) goo(o, o.x, o.y, rr(.3, 1.5), 1);
     if (wet && !g) drawSprite(sp, sx, hor + (cz + z) * focal / d, focal / d / ppu, l, d, 0, true);
@@ -1110,17 +1123,17 @@ function hud() {
 function automap() { // 나를 가운데 둔 창. 넓은 집에서는 지도가 따라 움직인다
   if (stage === 4) return; const k = 2, S = min(W - 20, H - 44, N * k), half = S / k / 2, vx = N * k > S ? clamp(G.x - half, 0, N - S / k) : 0, vy = N * k > S ? clamp(G.y - half, 0, N - S / k) : 0;
   const X = (W - S) >> 1, Y = max(touch ? 60 : 6, (H - S) / 2 - 8 | 0), wc = rgb(...LOOK[stage].map); dimRect(X - 4, Y - 4, S + 8, S + 8);
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const c = (vy + j / k | 0) * N + (vx + i / k | 0), g = grid[c]; if (!seen[c] && !trail[c]) continue; const o = (Y + j) * W + X + i; if (o < out.length) out[o] = !seen[c] ? C.floor : g === 3 ? C.green : g === 5 ? C.red : g === 4 ? C.stud : g === 2 ? rgb(150, 146, 136) : g === 7 ? rackCol(c) : stage === 7 && !g && canal[c] ? rgb(74, 104, 52) : g ? wc : C.floor; }
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const c = (vy + j / k | 0) * N + (vx + i / k | 0), g = grid[c]; if (!seen[c] && !trail[c]) continue; const o = (Y + j) * W + X + i; if (o < out.length) out[o] = !seen[c] ? C.floor : g === 3 ? C.green : g === 5 ? C.red : g === 4 ? C.stud : g === 2 ? rgb(150, 146, 136) : g === 7 ? rackCol(c) : stage === 7 && !g && canal[c] ? rgb(74, 104, 52) : stage === 8 && !g && tall8[c] + blk[c] ? rgb(150, 92, 48) : g ? wc : C.floor; }
   for (const c of G.cars) if (c.seen) rect(round(X + (c.x - .7) * k), round(Y + (c.y - 1.6) * k), round(1.4 * k), round(3.2 * k), c.dead ? C.dim : C.stud);
   const x = X + (G.x - vx) * k, y = Y + (G.y - vy) * k; for (let i = 0; i < 6; i++) rect(round(x + cos(G.a) * i) - (i < 2), round(y + sin(G.a) * i) - (i < 2), i < 2 ? 3 : 1, i < 2 ? 3 : 1, C.red);
 }
 function draw() {
   const r = G.dieT && !(net.on && net.eye) ? min(1, G.dieT / .8) : 0, mv = CALM ? .25 : 1, sk = CALM ? 0 : G.shake;
   let gl = 1; if (G.black > 0) gl = G.black > 1.1 ? .12 : (floor(G.black * 17) % 3 ? 1 : .15);
-  if (G.pain > .03) buildCmap(190, 14, 0, G.pain * .4); else if (G.gold > .03) buildCmap(255, 214, 90, G.gold * .22); else if (stage === 7 && G.pit) buildCmap(74, 118, 30, .14); else buildCmap(0, 0, 0, 0);
+  if (G.pain > .03) buildCmap(190, 14, 0, G.pain * .4); else if (G.gold > .03) buildCmap(255, 214, 90, G.gold * .22); else if (stage === 7 && G.pit) buildCmap(74, 118, 30, .14); else if (G.tox > .06) buildCmap(96, 190, 30, G.tox * .24); else buildCmap(0, 0, 0, 0);
   const cam = { x: G.x, y: G.y, a: G.a + (sk ? rr(-1, 1) * sk * .02 : 0), z: lerp(EYE + sin(G.bob * 2) * .035 * mv - DUCK * G.cr + G.z - G.sink - G.land * G.land * .1 * mv, .28, r * r), hor: floor(H / 2 + G.kick * G.kick * H * .05 + (sk ? rr(-1, 1) * sk * 5 : 0) + r * 10), flash: G.flash, gl };
   if (mode === 'title') { cam.a += sin(performance.now() / 2600) * .045 * mv; cam.z += sin(performance.now() / 1700) * .015 * mv; }
-  if (stage === 4 && G.siren) { const k = G.siren * mv, t = G.t; cam.a += (sin(t * 1.5) * .05 + sin(t * .83) * .045) * k; cam.hor += round((sin(t * 1.15) * .04 + sin(t * 2.3) * .012) * H * k); }
+  if (G.quake.length) cam.z += heaveAt(G.x, G.y); if (stage === 4 && G.siren) { const k = G.siren * mv, t = G.t; cam.a += (sin(t * 1.5) * .05 + sin(t * .83) * .045) * k; cam.hor += round((sin(t * 1.15) * .04 + sin(t * 2.3) * .012) * H * k); }
   render(cam); if (stage === 4 && G.siren > .03) reel(G.siren); if (mode !== 'title') { weapon(); if (showMap && !G.dieT) automap(); hud(); } cx2.putImageData(img, 0, 0); if (net.on) net.marks(cam);
 }
 const frame0 = () => { if (G && mode !== 'card') draw(); };
@@ -1132,8 +1145,8 @@ function start(st = 1) {
   if (st > 1) say(HELLO[st], 5); else say(touch ? '왼쪽을 밀어 앞으로 가자. 샷건에 다가가면 주울 수 있다.' : '앞에 샷건이 있다. W로 다가가면 주울 수 있다.', 5);
 }
 function enter() { mode = 'play'; show(''); keys.clear(); mouseDown = false; lookDX = 0; toggleMap(false); setDuck(false); cv.focus(); }
-const HELLO = { 2: '지하 주차장이다. 붉은 화살표를 따라 출구를 찾자.', 3: '집이 물에 잠겼다. 열린 현관문을 찾아 나가자.', 4: '밖이다. 다리 가운데로 걸어 탈출구로 가자.', 5: '밤이다. 드문드문 나무에 그려진 화살표를 찾아가자.', 6: '끝이 보이지 않는 마트다. 바닥의 화살표와 신호음을 따라 출구를 찾자.', 7: '파이프 미로다. 하수도를 지나 붉은 문 미로에서 진짜 출구를 찾자.' };
-const CARDS = { 2: ['레벨 2', '지하 주차장', '곧게 달려오는 얼굴은 기둥으로 따돌리자'], 3: ['레벨 3', '수중 공포증', '잠긴 문도, 가구도, 벽도 쏘면 부서진다'], 5: ['레벨 4', '낙원', '안개 너머에 무엇이 서 있는지 보지 마라'], 6: ['레벨 5', '안전한 마트', 'SCP-3008에서 모티브를 얻은 장소'], 7: ['레벨 6', '지하실', '붉은 문을 믿지 마라'] };
+const HELLO = { 2: '지하 주차장이다. 붉은 화살표를 따라 출구를 찾자.', 3: '집이 물에 잠겼다. 열린 현관문을 찾아 나가자.', 4: '밖이다. 다리 가운데로 걸어 탈출구로 가자.', 5: '밤이다. 드문드문 나무에 그려진 화살표를 찾아가자.', 6: '끝이 보이지 않는 마트다. 바닥의 화살표와 신호음을 따라 출구를 찾자.', 7: '파이프 미로다. 하수도를 지나 붉은 문 미로에서 진짜 출구를 찾자.', 8: '살아 있는 무언가의 배 속이다. 하얀 화살표를 따라 출구를 찾자.' };
+const CARDS = { 2: ['레벨 2', '지하 주차장', '곧게 달려오는 얼굴은 기둥으로 따돌리자'], 3: ['레벨 3', '수중 공포증', '잠긴 문도, 가구도, 벽도 쏘면 부서진다'], 5: ['레벨 4', '낙원', '안개 너머에 무엇이 서 있는지 보지 마라'], 6: ['레벨 5', '안전한 마트', 'SCP-3008에서 모티브를 얻은 장소'], 7: ['레벨 6', '지하실', '붉은 문을 믿지 마라'], 8: ['레벨 7', '생명체의 내부', '비명이 다가오면 멈추지 말고 쏘자'] };
 let cardN = 0; const levelNo = st => st > 4 ? st - 1 : st === 4 ? 3 : st;
 const live = () => mode === 'play' || mode === 'test' || net.on && mode === 'pause'; // 함께할 때는 메뉴를 열어도 시간이 멈추지 않는다
 function descend(to) { // 다음 레벨로. to: 구출 신호를 받아 건너뛸 레벨
@@ -1149,15 +1162,15 @@ function pause() { if (mode !== 'play') return; mode = 'pause'; keys.clear(); mo
 function resume() { mode = 'play'; show(''); lookDX = 0; edge = 0; sfx.pause(false); cv.focus(); lock(); }
 const clock = s => `${floor(s / 60)}:${String(floor(s % 60)).padStart(2, '0')}`;
 function finish(won) {
-  mode = 'end'; sfx.flame(false); if (document.pointerLockElement) document.exitPointerLock(); const s = G.stats, best = +store.get('best6', 0), rec = won && G.run && (!best || G.t < best);
-  if (rec) store.set('best6', G.t);
-  $('endT').textContent = won ? '탈출했다' : stage === 7 ? '지하실에 묻혔다' : stage === 6 ? '마트에 갇혔다' : stage === 5 ? '숲에 삼켜졌다' : stage === 4 ? '심연에 삼켜졌다' : stage === 3 ? '물에 삼켜졌다' : stage === 2 ? '어둠에 삼켜졌다' : '백룸에 삼켜졌다';
-  $('endP').textContent = won ? '초록색 문 너머로 계단이 이어지고, 바깥 공기가 들어온다. ' + (rec ? '최고 기록이다!' : best ? `최고 기록은 ${clock(best)}.` : '레벨 1부터 한 번에 탈출하면 기록이 남는다.') : G.by === 'spore' ? '보라색 포자 안에 있으면 체력이 계속 깎인다. 뾰족한 보라색 버섯은 피해 가자.' : stage === 7 ? (G.by === 'steam' ? '줄무늬가 그려진 파이프는 증기 파이프다. 맞으면 터지니 떨어져서 쏘자.' : G.by === 'foul' ? '폐수에 들어가면 체력이 계속 줄어든다. 가장자리 통로와 철판 다리로 다니자.' : '붉은 문은 부수고 지나갈 수 있지만 바깥으로 이어지지 않는다. 진짜 출구는 흰색과 초록색 문이다.') : stage === 6 ? '높은 선반 위로는 벌레와 팅커벨만 따라온다. 사다리를 찾아 올라가 숨을 돌리자.' : stage === 5 ? '허수아비는 본 순간부터 달려온다. 날이 밝을 때까지 나무 사이로 피하자.' : stage === 4 ? '눈이 보이면 다리의 반대쪽으로 붙어서 지나가자.' : stage === 3 ? '가구를 조심하자. 물이 차오르면 숨이 막히기 전에 버틸 체력을 남겨 두자.' : stage === 2 ? '페이스 리스는 꺾는 순간 느려진다. 기둥을 끼고 돌며 쏘자.' : '탄약을 아끼고, 몰리면 벽을 뚫어 길을 만들어 보자.';
-  $('endS').replaceChildren(...[['시간', clock(G.t)], ['처치', s.kills], ['뚫은 벽', s.walls], ...(stage === 2 ? [['터뜨린 차', s.cars || 0]] : stage === 5 ? [['쓰러뜨린 나무', s.trees || 0]] : stage === 7 ? [['부순 붉은 문', s.fake || 0]] : stage > 2 ? [[stage === 6 ? '부순 기물' : '부순 가구', s.fu || 0]] : []), ['명중률', s.shots ? round(s.hits / s.shots * 100) + '%' : '없음']].flatMap(([a, b]) => { const d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b; d.append(t, v); return [d]; }));
+  mode = 'end'; sfx.flame(false); if (document.pointerLockElement) document.exitPointerLock(); const s = G.stats, best = +store.get('best7', 0), rec = won && G.run && (!best || G.t < best);
+  if (rec) store.set('best7', G.t);
+  $('endT').textContent = won ? '탈출했다' : stage === 8 ? '소화되었다' : stage === 7 ? '지하실에 묻혔다' : stage === 6 ? '마트에 갇혔다' : stage === 5 ? '숲에 삼켜졌다' : stage === 4 ? '심연에 삼켜졌다' : stage === 3 ? '물에 삼켜졌다' : stage === 2 ? '어둠에 삼켜졌다' : '백룸에 삼켜졌다';
+  $('endP').textContent = won ? '초록색 문을 열자 차가운 바깥 공기가 들어온다. 등 뒤에서 거대한 심장 소리가 멀어진다. ' + (rec ? '최고 기록이다!' : best ? `최고 기록은 ${clock(best)}.` : '레벨 1부터 한 번에 탈출하면 기록이 남는다.') : G.by === 'spore' ? '보라색 포자 안에 있으면 체력이 계속 깎인다. 뾰족한 보라색 버섯은 피해 가자.' : stage === 8 ? (G.by === 'tox' ? '초록색 독은 시간이 지나면 사라진다. 적을 독으로 끌어들이면 적도 다친다.' : G.by === 'pod' ? '고치는 터지기 전에 쏘면 독을 남기지 않는다. 비명이 들리면 거리를 벌리고 먼저 쏘자.' : '여왕은 움직이지 못한다. 고치가 불어나기 전에 여왕부터 쓰러뜨리자.') : stage === 7 ? (G.by === 'steam' ? '줄무늬가 그려진 파이프는 증기 파이프다. 맞으면 터지니 떨어져서 쏘자.' : G.by === 'foul' ? '폐수에 들어가면 체력이 계속 줄어든다. 가장자리 통로와 철판 다리로 다니자.' : '붉은 문은 부수고 지나갈 수 있지만 바깥으로 이어지지 않는다. 진짜 출구는 흰색과 초록색 문이다.') : stage === 6 ? '높은 선반 위로는 벌레와 팅커벨만 따라온다. 사다리를 찾아 올라가 숨을 돌리자.' : stage === 5 ? '허수아비는 본 순간부터 달려온다. 날이 밝을 때까지 나무 사이로 피하자.' : stage === 4 ? '눈이 보이면 다리의 반대쪽으로 붙어서 지나가자.' : stage === 3 ? '가구를 조심하자. 물이 차오르면 숨이 막히기 전에 버틸 체력을 남겨 두자.' : stage === 2 ? '페이스 리스는 꺾는 순간 느려진다. 기둥을 끼고 돌며 쏘자.' : '탄약을 아끼고, 몰리면 벽을 뚫어 길을 만들어 보자.';
+  $('endS').replaceChildren(...[['시간', clock(G.t)], ['처치', s.kills], ['뚫은 벽', s.walls], ...(stage === 2 ? [['터뜨린 차', s.cars || 0]] : stage === 5 ? [['쓰러뜨린 나무', s.trees || 0]] : stage === 7 ? [['부순 붉은 문', s.fake || 0]] : stage > 2 ? [[stage === 6 ? '부순 기물' : stage === 8 ? '부순 상자' : '부순 가구', s.fu || 0]] : []), ['명중률', s.shots ? round(s.hits / s.shots * 100) + '%' : '없음']].flatMap(([a, b]) => { const d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b; d.append(t, v); return [d]; }));
   $('end').className = won ? 'won' : 'lost'; $('again').textContent = won || stage === 1 ? '다시 도전' : stage === 4 ? '다리에서 다시 도전' : `레벨 ${levelNo(stage)} 다시 도전`; $('first').hidden = won || stage === 1; show('end'); $('again').focus();
 }
 const win = () => { sfx.win(); finish(true); }, lose = () => finish(false);
-$('start').onclick = () => start(1); $('start2').onclick = () => start(2); $('start3').onclick = () => start(3); $('start4').onclick = () => start(5); $('start5').onclick = () => start(6); $('start6').onclick = () => start(7); $('first').onclick = () => start(1); $('again').onclick = () => start($('end').className === 'won' ? 1 : stage); $('resume').onclick = resume; $('restart').onclick = () => { sfx.pause(false); mode = 'end'; start(stage); };
+$('start').onclick = () => start(1); $('start2').onclick = () => start(2); $('start3').onclick = () => start(3); $('start4').onclick = () => start(5); $('start5').onclick = () => start(6); $('start6').onclick = () => start(7); $('start7').onclick = () => start(8); $('first').onclick = () => start(1); $('again').onclick = () => start($('end').className === 'won' ? 1 : stage); $('resume').onclick = resume; $('restart').onclick = () => { sfx.pause(false); mode = 'end'; start(stage); };
 let jumpHold = false; $('jump').addEventListener('pointerdown', e => { e.preventDefault(); jumpHold = true; if (G) G.jb = .14; }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) $('jump').addEventListener(k, () => { jumpHold = false; });
 const setDuck = v => { duckBtn = v; $('duck').setAttribute('aria-pressed', v); };
 $('duck').addEventListener('pointerdown', e => { e.preventDefault(); setDuck(!duckBtn); });

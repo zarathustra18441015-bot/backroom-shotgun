@@ -34,7 +34,7 @@ function flameTick(dt, dead) {
   }
   if (stage === 5) for (const m of G.mush) if (!m.st) { const d = hypot(m.x - G.x, m.y - G.y); if (d < FLAME.reach && abs(wrap(atan2(m.y - G.y, m.x - G.x) - G.a)) < FLAME.wide) burst(m); }
   for (const [c, { d, h }] of walls) {
-    if (h.g === 6) chop(c, d * .5); else if (h.g === 7) hurtRack(c, d * .55, true);
+    if (stage === 8) hurtFlesh(c, d); else if (h.g === 6) chop(c, d * .5); else if (h.g === 7) hurtRack(c, d * .55, true);
     else if (doorish(c)) { let w; for (let n = 0; n < 2; n++) w = wound(c, h.s, clamp(h.u + rr(-9, 9) | 0, 0, 31), clamp(h.v + rr(-13, 13) | 0, 0, 63), .5); for (let n = 0; n < 26; n++) { const u = clamp(h.u + rr(-11, 11) | 0, 0, 31), v = clamp(h.v + rr(-15, 15) | 0, 0, 63); w.ck[u * TH + v] = 1; } repaint(w); if ((wallHp[c] -= d) <= 0) breakWall(c); }
     else if (hint[c]) tellHint();
   }

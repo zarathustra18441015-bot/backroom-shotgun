@@ -55,7 +55,7 @@ body[data-mode=play] #c{cursor:crosshair}
 <section id="title">
   <header><h1>나는 백룸에 빠졌다<br>샷건과 함께</h1></header>
   <footer>
-    <div class="go2"><div class="two"><button class="go" id="start">시작하기</button><button class="go alt" id="withB">함께하기</button></div><div class="lv"><button id="start2">레벨 2 지하 주차장</button><button id="start3">레벨 3 수중 공포증</button><button id="start4">레벨 4 낙원</button><button id="start5">레벨 5 안전한 마트</button><button id="start6">레벨 6 지하실</button></div></div>
+    <div class="go2"><div class="two"><button class="go" id="start">시작하기</button><button class="go alt" id="withB">함께하기</button></div><div class="lv"><button id="start2">레벨 2 지하 주차장</button><button id="start3">레벨 3 수중 공포증</button><button id="start4">레벨 4 낙원</button><button id="start5">레벨 5 안전한 마트</button><button id="start6">레벨 6 지하실</button><button id="start7">레벨 7 생명체의 내부</button></div></div>
     <ul class="keys desk">
       <li><span><kbd>W</kbd> <kbd>S</kbd></span> 전진, 후진</li>
       <li><span><kbd>A</kbd> <kbd>D</kbd> 마우스</span> 회전</li>
@@ -74,7 +74,7 @@ body[data-mode=play] #c{cursor:crosshair}
 
 <style>
 #card{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px var(--pad);background:#07090d;color:#dfe8f2;text-align:center}
-#card h2{font-size:clamp(36px,9vw,60px);text-shadow:none}#card p:first-child{color:#8fa3bd}#card.c3{background:#04100f;color:#d5ece2}#card.c3 p:first-child{color:#6fa594}#card.c5{background:#1a0a1c;color:#f0c9cf}#card.c5 p:first-child{color:#c0637a}#card.c6{background:#d9dde1;color:#1d2227}#card.c6 p:first-child{color:#5d666f}#card.c7{background:#0d0f07;color:#d8d3b0}#card.c7 p:first-child{color:#8a7a45}
+#card h2{font-size:clamp(36px,9vw,60px);text-shadow:none}#card p:first-child{color:#8fa3bd}#card.c3{background:#04100f;color:#d5ece2}#card.c3 p:first-child{color:#6fa594}#card.c5{background:#1a0a1c;color:#f0c9cf}#card.c5 p:first-child{color:#c0637a}#card.c6{background:#d9dde1;color:#1d2227}#card.c6 p:first-child{color:#5d666f}#card.c7{background:#0d0f07;color:#d8d3b0}#card.c7 p:first-child{color:#8a7a45}#card.c8{background:#24060d;color:#ffd0cc}#card.c8 p:first-child{color:#c8566a}
 #glare{position:fixed;inset:0;background:#fffbe9;opacity:0;pointer-events:none}#glare.go{animation:glare 2.6s ease-out}@keyframes glare{0%,18%{opacity:1}100%{opacity:0}}
 #pause,#end{position:fixed;inset:0;display:grid;align-content:safe center;justify-content:center;justify-items:center;gap:18px;padding:24px var(--pad);background:#171205d9;text-align:center;overflow:auto}
 .row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
@@ -152,7 +152,7 @@ body:not([data-mode=play]):not([data-mode=pause]) #squad{visibility:hidden}body[
       </div>
     </div>
     <div class="row" style="justify-content:start;align-items:end">
-      <div id="hostV" class="row" style="align-items:end"><label class="f" for="fromS">시작 레벨<select id="fromS"><option value="1">1 백룸</option><option value="2">2 지하 주차장</option><option value="3">3 수중 공포증</option><option value="5">4 낙원</option><option value="6">5 안전한 마트</option><option value="7">6 지하실</option></select></label><button class="go" id="goB">게임 시작</button></div>
+      <div id="hostV" class="row" style="align-items:end"><label class="f" for="fromS">시작 레벨<select id="fromS"><option value="1">1 백룸</option><option value="2">2 지하 주차장</option><option value="3">3 수중 공포증</option><option value="5">4 낙원</option><option value="6">5 안전한 마트</option><option value="7">6 지하실</option><option value="8">7 생명체의 내부</option></select></label><button class="go" id="goB">게임 시작</button></div>
       <p id="guestV">방장이 시작하기를 기다리는 중.</p>
       <div id="lateV" hidden><button class="go" id="lateB">진행 중인 게임에 참가</button></div>
       <button id="leaveB">방 나가기</button>
@@ -189,19 +189,22 @@ body:not([data-mode=play]):not([data-mode=pause]) #squad{visibility:hidden}body[
   <button class="pad" id="jump">점프</button><button class="pad" id="duck" aria-pressed="false">앉기</button>
   <button id="fire">공격</button>
 </div>
-<script src="sprites.js?v=12291542"></script>
-<script src="voices.js?v=12291542"></script>
-<script src="game.js?v=12291542"></script>
-<script src="house.js?v=12291542"></script>
-<script src="woods.js?v=12291542"></script>
-<script src="fire.js?v=12291542"></script>
-<script src="mart.js?v=12291542"></script>
-<script src="suit.js?v=12291542"></script>
-<script src="lib/peerjs.min.js?v=12291542"></script>
-<script src="relay.js?v=12291542"></script>
-<script src="link.js?v=12291542"></script>
-<script src="net.js?v=12291542"></script>
-<script src="talk.js?v=12291542"></script>
-<script src="cellar.js?v=12291542"></script>
+<script src="sprites.js?v=12300944"></script>
+<script src="voices.js?v=12300944"></script>
+<script src="brood_voice.js"></script>
+<script src="brood.js?v=12300944"></script>
+<script src="game.js?v=12300944"></script>
+<script src="house.js?v=12300944"></script>
+<script src="woods.js?v=12300944"></script>
+<script src="fire.js?v=12300944"></script>
+<script src="mart.js?v=12300944"></script>
+<script src="suit.js?v=12300944"></script>
+<script src="lib/peerjs.min.js?v=12300944"></script>
+<script src="relay.js?v=12300944"></script>
+<script src="link.js?v=12300944"></script>
+<script src="net.js?v=12300944"></script>
+<script src="talk.js?v=12300944"></script>
+<script src="cellar.js?v=12300944"></script>
+<script src="gut.js?v=12300944"></script>
 </body>
 </html>

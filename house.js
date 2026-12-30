@@ -170,12 +170,12 @@ function rayBox(f, ox, oy, oz, a, sl) {
 const chips = (f, x, y, z, a, n) => { for (let k = 0; k < n; k++) part(x, y, z, -cos(a) * rr(.5, 2.5) + rr(-1, 1), -sin(a) * rr(.5, 2.5) + rr(-1, 1), rr(-.3, 2), rr(.5, 1.6), f.mim ? shade('stain', rr(0, .15)) : shade(KIND[f.k][3], rr(.3, .8)), rr(.025, .06)); };
 const bubble = (x, y, z) => part(x, y, z, rr(-.1, .1), rr(-.1, .1), rr(.3, .7), rr(.5, 1.5), shade('glow', rr(.3, .8)), rr(.02, .05), -.4, 0);
 const wake = (x, y) => { for (let k = 0; k < 3; k++) part(x + rr(-.3, .3), y + rr(-.3, .3), G.wl + .02, rr(-.6, .6), rr(-.6, .6), rr(.5, 1.2), rr(.2, .45), shade('glow', rr(.2, .7)), rr(.015, .03), 7, 0); };
-function dropFu(f) { if (!f.gone && !f.rev) net.did('f', f.id); f.gone = true; if (f.cells) { for (const c of f.cells) blk[c] = 0; flowCell = -1; } G.near = G.near.filter(o => o !== f); G.hard = G.hard.filter(o => o !== f); }
+function dropFu(f) { if (!f.gone && !f.rev) net.did('f', f.id); f.gone = true; if (f.cells) { for (const c of f.cells) { blk[c] = 0; if (stage === 8) tall8[c] = 0; } flowCell = -1; } G.near = G.near.filter(o => o !== f); G.hard = G.hard.filter(o => o !== f); }
 function hurtFu(f, d, quiet) {
   if (f.gone || f.leaf) return; if (f.pipe) return hitPipe(f, d, quiet); if (f.mim) return reveal(f); f.hp -= d; f.hit = .1; if (!quiet) sfx.knock(f.x, f.y, .8); if (f.flo) { f.vx += cos(G.a) * d * .022; f.vy += sin(G.a) * d * .022; f.va += rr(-1, 1) * d * .02; }
   if (f.hp > 0) return; dropFu(f); G.stats.fu = (G.stats.fu || 0) + 1; sfx.crack(f.x, f.y); G.shake = max(G.shake, .2);
   for (let k = 0; k < 26 + f.r * 50; k++) part(f.x + rr(-f.r, f.r), f.y + rr(-f.r, f.r), f.z + random() * f.hh, rr(-2, 2), rr(-2, 2), rr(.2, 3), rr(1.5, 5), shade(random() < .75 ? KIND[f.k][3] : 'wood', rr(.2, .85)), rr(.03, .12), 9, .3);
-  if (stage === 6) foodDrop(f.x, f.y, KIND[f.k][4]);
+  if (stage === 6) foodDrop(f.x, f.y, KIND[f.k][4]); if (stage === 8) crateDrop(f);
 }
 function reveal(f) { // 가구인 척하던 것이 검게 물든다
   if (f.rev || f.gone) return; net.did('u', f.id); f.guest = net.apply; f.rev = .85; sfx.scrape(f.x, f.y, .8); G.shake = max(G.shake, .3); if (!G.told.m4) { G.told.m4 = 1; say(TYPES[4].intro, 4); }
