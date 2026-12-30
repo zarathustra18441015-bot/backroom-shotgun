@@ -10,7 +10,7 @@ const GUT = {
   fuse: .85, blast: 2.7, me: 34, foe: 72, // 고치: 터지기까지의 시간, 폭발 반경, 나와 적에게 주는 최대 피해
   pool: 1.6, life: 12, tick: .4, tox: 3, toxFoe: 9, // 독: 반경, 남는 시간, 피해 간격, 한 번의 피해(나, 적)
   bile: .62, tide: [4.5, 9, 4.5], roll: 15, luck: .16, slow: .55, burn: 3, // 소화액: 수면 높이(허리), 차오르고 머물고 빠지는 시간(초), 몇 초마다 어떤 확률로 시작되는지, 걸음 배율, 초당 피해
-  food: .15, mimic: .08,       // 상자를 부쉈을 때 음식과 속이는 자가 나올 확률
+  food: .25, mimic: .08,       // 상자를 부쉈을 때 음식과 속이는 자가 나올 확률
   walls: 15, loose: 26         // 바리케이드 수, 흩어진 상자 수
 };
 CROWD.gut = [9, 10, 10, 11, 11, 12]; // 인원수별 마디 수
@@ -260,7 +260,7 @@ function gutTick(dt) {
   for (const q of G.en) if (q.k === 7 && q.hp > 0 && abs(q.x - G.x) < 20) { const push = (o, R0) => { const dx = o.x - q.x, dy = o.y - q.y, d = hypot(dx, dy); if (d < R0 && d > 1e-3) gutSlide(o, dx / d * (R0 - d), dy / d * (R0 - d), .28); }; if (G.z < 1.4) push(G, 1.02); for (const e of G.en) if (e !== q && e.hp > 0 && (!net.on || e.own === net.me)) push(e, .98); }
   // 막힌 적은 바리케이드를 두드린다
   if ((G.bangT -= dt) < 0) { G.bangT = .55; for (const e of G.en) if (e.hp > 0 && e.st === 'chase' && e.k !== 7 && (!net.on || e.own === net.me) && flow[(e.y | 0) * N + (e.x | 0)] < 0) { const f = G.near.find(f => !f.gone && hypot(f.x - e.x, f.y - e.y) < .95); if (f) hurtFu(f, 8); } }
-  if (!G.told.bar) for (const f of G.near) if (f.cells?.length && hypot(f.x - G.x, f.y - G.y) < 3.4 && clearLine(G.x, G.y, f.x - (f.x - G.x) * .3, f.y - (f.y - G.y) * .3)) { G.told.bar = 1; say('나무로 막은 바리케이드다. 쏘거나 후려쳐서 부수자.', 4); break; }
+  if (!G.told.bar) for (const f of G.near) if (f.cells?.length && hypot(f.x - G.x, f.y - G.y) < 3.4 && clearLine(G.x, G.y, f.x - (f.x - G.x) * .3, f.y - (f.y - G.y) * .3)) { G.told.bar = 1; say('나무로 막은 바리케이드다. 부수면 상자에서 음식이 나오기도 한다.', 4); break; }
   // 거대한 심장 소리, 꾸르륵거리는 소리, 떨어지는 점액
   G.pulse = max(0, G.pulse - dt * 2.4); if ((G.hbT -= dt) < 0) { G.hbT = 2.5; G.pulse = 1; sfx.heart(); } if ((G.gurT -= dt) < 0) { G.gurT = rr(5, 13); sfx.bowel(); } if (random() < dt * 5) { const a = random() * TAU, d = rr(.8, 7), x = G.x + cos(a) * d, y = G.y + sin(a) * d; if (!solid(x, y)) part(x, y, HC - .06, 0, 0, 0, 1.2, shade(random() < .5 ? 'red' : 'wall', rr(.3, .8)), .03, 8, 0); }
   if (!G.dieT && (G.spawnT -= dt) < 0) { G.spawnT = rr(7, 12) * net.slow(); let n = 0; for (const e of G.en) if (e.hp > 0 && e.st !== 'idle' && e.k !== 7 && (!net.on || e.own === net.me)) n++; if (n < 6) { const q = random(); spawnNear(q < .42 ? 0 : q < .62 ? 4 : 8, 10, 22); } }
