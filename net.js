@@ -8,7 +8,7 @@ const MP = {
   take: 26, give: .7,        // 이 거리(칸) 안의 적을 맡는다 / 다른 사람이 이 비율보다 가까우면 넘긴다
   stale: 3000,               // 맡은 사람에게서 이만큼(ms) 소식이 없는 적은 다시 주인을 찾는다
   ask: 25,                   // 구출 신호가 유지되는 시간(초)
-  ver: 2
+  ver: 3
 };
 const COLORS = [['빨강', '#ff6a57'], ['주황', '#ffa033'], ['연두', '#a5e04a'], ['초록', '#3ddc84'], ['하늘', '#45d5f2'], ['파랑', '#7ba4ff'], ['보라', '#c493ff'], ['분홍', '#ff8ccf'], ['흰색', '#ffffff']];
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', D64 = {}; for (let i = 0; i < 64; i++) D64[B64[i]] = i;
@@ -121,7 +121,7 @@ const net = (() => {
     const P = { v: MP.ver, nm: self.nick, cl: self.color, sl: self.me, t0, g: self.g, k: Array.from({ length: 7 }, (_, i) => bySlot(i)?.last || 0), s: null, q: null, e: null, a: null, tm: round(t), vo: talk.live ? 1 : null, nd: need || null, w: null, n: tickN >> 3 & 1023 }; // n: 가만히 있어도 살아 있음을 알린다
     const B = body || G || N1; P.s = [status === 3 ? self.g[0] * 100 + ENDST : runKey, status, round((B.x || 0) * 64), round((B.y || 0) * 64), round((body ? 0 : G?.a || 0) * 100), round(((G?.z || 0) - (G?.sink || 0)) * 40 * (body ? 0 : 1)), (G?.cr > .5 ? 1 : 0) | (G?.fOn > 0 ? 4 : 0) | (G?.ak > 0 ? 8 : 0) | (hidden ? 16 : 0), max(0, ceil(G?.hp || 0)), shots & 4095];
     { let n = 0, len = 0; while (n < log.length && len < MP.log) { len += JSON.stringify(log[n]).length + 1; if (len > MP.log + 600 && n) break; n++; } if (n) P.q = log.slice(0, n); }
-    const au = direct() && !api.relayed ? null : talk.packet(); if (au) P.a = au; if (status === 1 && lead() && (stage === 5 || stage === 3)) P.w = stage === 5 ? [round(G.dn.t * 10), G.dn.night ? 1 : 0] : [G.fl.st, round(G.fl.t * 10)];
+    const au = direct() && !api.relayed ? null : talk.packet(); if (au) P.a = au; if (status === 1 && lead() && (stage === 5 || stage === 3 || stage === 8)) P.w = stage === 5 ? [round(G.dn.t * 10), G.dn.night ? 1 : 0] : [G.fl.st, round(G.fl.t * 10)];
     if (up() && ready()) { // 내가 맡은 적: 움직이는 것부터, 가만히 있는 것은 돌아가며
       const room = max(0, (MP.room - JSON.stringify(P).length - utf(self.nick)) / ELEN | 0), A = [], I = []; for (const e of G.en) if (e.hp > 0 && e.own === self.me) (e.st === 'idle' && !e.burn ? I : A).push(e); if (A.length > room) A.sort((a, b) => near2(a) - near2(b)); let s = ''; const na = min(A.length, room); for (let i = 0; i < na; i++) s += enc(A[A.length > room && i > room * .6 ? (i + rot) % A.length : i]); const ni = min(I.length, room - na, 26); for (let i = 0; i < ni; i++) s += enc(I[(rot + i) % I.length]); rot += max(1, ni); if (s) P.e = s;
     }
@@ -156,7 +156,7 @@ const net = (() => {
     let e = byId(id); if (!e) { if (id < 8192 || G.en.length > 900) return null; spawn(k, x, y, st); e = G.en[G.en.length - 1]; e.id = id; ids.set(id, e); aim(e, x, y); } if (e.hp <= 0 || e.k !== k) return null;
     if (e.own === self.me && own !== self.me && own !== 0) { if (own > self.me) return null; } // 둘이 함께 맡았다면 번호가 빠른 쪽
     const t = now(); if (e.nx === undefined) aim(e, e.x, e.y); const far = hypot(x - e.x, y - e.y) > 4; if (far) { e.buf = null; const ox = x - e.x, oy = y - e.y; e.x = x; e.y = y; if (e.seg) for (const q of e.seg) { q[0] += ox; q[1] += oy; } }
-    e.nx = x; e.ny = y; e.nt = t; e.seenT = t; e.own = own; const h1 = hp * TYPES[k].hp; if (h1 < e.hp - TYPES[k].hp * .03) e.hitT = max(e.hitT, .08); e.hp = h1; if (e.st !== st) { if (st === 'chase' && e.st === 'idle' && k !== 2 && hypot(x - G.x, y - G.y) < 16) voice(e, 1.1); if (st === 'rage') cry(e); if (k === 8 && st === 'wind' && hypot(x - G.x, y - G.y) < 20) { podCry(e, true); sfx.swell(x, y); } if (k === 7 && st === 'hit' && hypot(x - G.x, y - G.y) < 20) { sfx.birth(x, y); bleed(x, y, .5, 16, undefined, .8); } e.st = st; e.t = k === 8 && st === 'wind' ? GUT.fuse : .3; } if (k === 2) e.sk = z; else if (flying(e) || k === 5) e.nz = z / 12; if (m) { if (!e.buf || e.bufOf !== m) { e.buf = [{ t: m.tm - 90, x: e.x, y: e.y, z: e.z || 0, a: 0 }]; e.bufOf = m; } put(e.buf, m.tm, x, y, e.nz ?? e.z ?? 0, 0); } else e.buf = null; e.burn = fl & 1 ? max(e.burn || 0, .6) : 0; e.frozen = !!(fl & 2); if (k === 6) e.md = fl & 4 ? 'dive' : 'fly'; if (fl & 8) e.seen = true; if (fl & 16) e.guard = 1; return e;
+    e.nx = x; e.ny = y; e.nt = t; e.seenT = t; e.own = own; const h1 = hp * TYPES[k].hp; if (h1 < e.hp - TYPES[k].hp * .03) e.hitT = max(e.hitT, .08); e.hp = h1; if (e.st !== st) { if (st === 'chase' && e.st === 'idle' && k !== 2 && hypot(x - G.x, y - G.y) < 16) voice(e, 1.1); if (st === 'rage') cry(e); if (k === 8 && st === 'wind' && hypot(x - G.x, y - G.y) < 20) { podCry(e, true); sfx.swell(x, y); } if (k === 7 && st === 'hit' && hypot(x - G.x, y - G.y) < 20) { sfx.birth(x, y); bleed(x, y, .5, 16, undefined, .8); } if (st === 'pain' && fl & 1 && !(e.tk > 0)) seared(e); e.st = st; e.t = k === 8 && st === 'wind' ? GUT.fuse : .3; } if (k === 2) e.sk = z; else if (flying(e) || k === 5) e.nz = z / 12; if (m) { if (!e.buf || e.bufOf !== m) { e.buf = [{ t: m.tm - 90, x: e.x, y: e.y, z: e.z || 0, a: 0 }]; e.bufOf = m; } put(e.buf, m.tm, x, y, e.nz ?? e.z ?? 0, 0); } else e.buf = null; e.burn = fl & 1 ? max(e.burn || 0, .6) : 0; e.frozen = !!(fl & 2); if (k === 6) e.md = fl & 4 ? 'dive' : 'fly'; if (fl & 8) e.seen = true; if (fl & 16) e.guard = 1; return e;
   }
   function swarmFrom(s, m) { for (let i = 0; i + ELEN <= s.length; i += ELEN) upsert(s, i, m.sl, m); }
   function puppet(e, dt) { // 다른 사람의 기기가 움직이는 적을 따라 그린다
@@ -182,12 +182,12 @@ const net = (() => {
     else if (type === 'v') { const f = G.fu[int(0)]; if (f?.steam) quiet(() => ventSteam(f)); }
     else if (type === 'i') G.it.push({ k: 'food', n: clamp(int(0), 0, 7), x: int(1) / 16, y: int(2) / 16, z: .6, vz: 2.6, t: random() * 9 });
     else if (type === 'k') { const id = int(0), k = clamp(int(1), 0, TYPES.length - 1); if (dead.has(id)) return; dead.add(id); let e = byId(id); if (!e) { spawn(k, int(2) / 16, int(3) / 16); e = G.en[G.en.length - 1]; e.id = id; } e.x = int(2) / 16; e.y = int(3) / 16; if (e.k === 3) wormBody(e); fallen(e, int(4) === self.me, clamp(int(5), 0, 9), v[6] === 'ak' || v[6] === 'ft' ? v[6] : ''); }
-    else if (type === 'h') for (let i = 0; i + 3 < v.length; i += 4) { const e = byId(v[i]); if (!e || e.hp <= 0 || e.own !== self.me) continue; self.by = m.sl; const d = clamp(v[i + 1] / 10, 0, 1500), a = v[i + 2] / 10; if (v[i + 3]) ignite(e, d); else hurt(e, d, 1, { x: e.x - cos(a), y: e.y - sin(a) }); if (e.hp > 0 && e.k === 5 && !e.seen) e.seen = true; self.by = 0; }
+    else if (type === 'h') for (let i = 0; i + 3 < v.length; i += 4) { const e = byId(v[i]); if (!e || e.hp <= 0 || e.own !== self.me) continue; self.by = m.sl; const d = clamp(v[i + 1] / 10, 0, 1500), a = v[i + 2] / 10; if (v[i + 3]) ignite(e, d, a); else hurt(e, d, 1, { x: e.x - cos(a), y: e.y - sin(a) }); if (e.hp > 0 && e.k === 5 && !e.seen) e.seen = true; self.by = 0; }
     else if (type === 'o' && typeof v[1] === 'string') for (let i = 0; i + ELEN <= v[1].length; i += ELEN) { const id = get64(v[1], i, 3), e0 = byId(id); if (e0 && e0.own === self.me && v[0] !== self.me) continue; const e = upsert(v[1], i, v[0] | 0); if (e && v[0] === self.me) take(e); }
   }
   function clockFrom([a, b], m) { // 낮밤과 침수는 번호가 가장 빠른 사람의 시계를 따른다
     if (lead() || settled()[0] !== m || typeof a !== 'number' || typeof b !== 'number') return; if (stage === 5) { if (G.dn.night !== !!b) { G.dn.night = !!b; b ? sfx.dusk() : sfx.dawn(); say(b ? '밤이 온다. 허수아비가 움직이기 시작한다.' : '날이 밝는다. 허수아비가 멈춰 선다.', 4); G.dn.t = a / 10; } else if (abs(G.dn.t - a / 10) > .8) G.dn.t = a / 10; }
-    else if (stage === 3) { const F = G.fl; if (F.st !== a) { F.st = clamp(a | 0, 0, 3); if (a === 1) { sfx.gurgle(); say('물이 차오른다! 숨을 참아야 한다.', 4.5); } F.t = b / 10; } else if (abs(F.t - b / 10) > .8) F.t = b / 10; }
+    else if (stage === 3) { const F = G.fl; if (F.st !== a) { F.st = clamp(a | 0, 0, 3); if (a === 1) { sfx.gurgle(); say('물이 차오른다! 숨을 참아야 한다.', 4.5); } F.t = b / 10; } else if (abs(F.t - b / 10) > .8) F.t = b / 10; } else if (stage === 8) bileClock(a, b / 10);
   }
 
   /* ===== 늦게 온 사람에게 맵의 지금 모습을 알린다 ===== */

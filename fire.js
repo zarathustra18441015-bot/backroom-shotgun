@@ -1,7 +1,8 @@
 'use strict';
 // 화염방사기와 화상, 그리고 허수아비의 괴성
+// tick: 화상 피해 간격(초), jolt·push: 그때마다 움찔하는 시간과 뒤로 밀리는 힘
 // fuel: 연료(초), 한 번 누르면 1초 동안 나가고 누르고 있으면 이어진다. reach: 닿는 거리, wide: 퍼짐(라디안), dps: 불길에 닿은 적의 초당 피해, burn·dot: 화상이 남는 시간과 초당 피해, wall: 벽에 주는 초당 피해, drop: 적을 잡았을 때 나올 확률
-const FLAME = { fuel: 30, reach: 6.4, wide: .2, dps: 60, burn: 5, dot: 16, wall: 50, drop: .013, wormDrop: .003 };
+const FLAME = { fuel: 30, reach: 6.4, wide: .2, dps: 78, burn: 5, dot: 20.8, wall: 65, tick: .5, jolt: .26, push: 2.6, drop: .013, wormDrop: .003 };
 
 function flameOn() { // 방아쇠: 1초 단위로 연료를 쓴다
   if (G.fOn > 0) return; if (G.under) { G.cool = .5; sfx.fizz(); if (!G.told.wetF) { G.told.wetF = 1; say('물속에서는 불이 붙지 않는다.'); } return; }
@@ -39,15 +40,23 @@ function flameTick(dt, dead) {
     else if (hint[c]) tellHint();
   }
 }
-function ignite(e, d) { // 불이 붙는다
+function ignite(e, d, a = atan2(e.y - G.y, e.x - G.x)) { // 불이 붙는다. a: 불길이 온 방향
   if (net.on && !net.mine(e)) return net.hit(e, d, null);
   if (e.k === 5 && G.dk > .5) return hurt(e, d, 0); // 낮의 허수아비는 타지 않는다
-  if (!(e.burn > 0)) { e.bt = 0; if (e.st === 'idle') { e.st = 'chase'; e.wake = 0; } voice(e, 1.5); if (!G.told.burn) { G.told.burn = 1; say('불이 붙었다. 불길이 떠나도 한동안 계속 탄다.'); } } e.burn = FLAME.burn; e.hitT = max(e.hitT, .03); if ((e.hp -= d) <= 0) kill(e);
+  e.ba = a; if (!(e.burn > 0)) { e.bt = FLAME.tick; if (e.st === 'idle') { e.st = 'chase'; e.wake = 0; } voice(e, 1.5); if (!G.told.burn) { G.told.burn = 1; say('불이 붙었다. 타는 동안 계속 다치고, 그때마다 움찔한다.'); } } e.burn = FLAME.burn; e.hitT = max(e.hitT, .03); if ((e.hp -= d) <= 0) kill(e);
 }
 function burnTick(e, dt) { // 화상: 시간이 지나며 계속 피해를 입는다
   e.burn -= dt; const T0 = TYPES[e.k], dying = e.st === 'die', h = flying(e) ? .3 : T0.h * (dying ? .4 : 1);
   if (hypot(e.x - G.x, e.y - G.y) < 22) for (let n = dt * (dying ? 16 : 34) + random(); n >= 1; n--) { part(e.x + rr(-.8, .8) * T0.r, e.y + rr(-.8, .8) * T0.r, (flying(e) ? e.z - .1 : 0) + random() * h, rr(-.2, .2), rr(-.2, .2), rr(.7, 1.7), rr(.3, .75), 1, rr(.05, .13), -.4, 0, 1); parts[parts.length - 1].hot = 1; }
-  if (dying) { if (e.t > 1.6) e.burn = 0; return; } if (net.on && e.own !== net.me) return; if ((e.bt = (e.bt || 0) + dt) < .25) return; e.bt -= .25; if ((e.hp -= FLAME.dot * .25) <= 0) kill(e);
+  if (dying) { if (e.t > 1.6) e.burn = 0; return; } if (net.on && e.own !== net.me) return; if ((e.bt = (e.bt || 0) + dt) < FLAME.tick) return; e.bt -= FLAME.tick; if ((e.hp -= FLAME.dot * FLAME.tick) <= 0) return kill(e); flinch(e);
+}
+function flinch(e) { // 화상 틱: 붉게 번쩍이고 움찔하며 뒤로 밀린다. 하던 공격과 가속도 끊긴다
+  seared(e); if (e.k === 7 || e.k === 8 && e.st === 'wind') return; // 여왕은 바닥에 붙어 있고, 터지기 시작한 고치는 멈추지 않는다
+  const a = e.ba ?? atan2(e.y - G.y, e.x - G.x); e.sk = e.run = 0; e.vx += cos(a) * FLAME.push; e.vy += sin(a) * FLAME.push; e.st = 'pain'; e.t = FLAME.jolt;
+}
+function seared(e) { e.tk = FLAME.jolt; if (hypot(e.x - G.x, e.y - G.y) < 18) { sfx.sear(e.x, e.y); if (random() < .3) voice(e, 1.35); } }
+let redMap = null, redOf = 0; function redCmap() { // 움찔하는 순간에 쓰는 붉은 색 표
+  if (redMap && redOf === stage) return redMap; redMap = new Uint32Array(cmap.length); redOf = stage; const p = PALS[stage] || PAL0; for (let i = 0; i < 256; i++) { const v = (p[i * 3] * .3 + p[i * 3 + 1] * .5 + p[i * 3 + 2] * .2) / 255, R = 120 + 135 * v, Q = 14 + 120 * v * v, B = 10 + 96 * v * v; for (let l = 0; l <= LV; l++) redMap[l * 256 + i] = (0xff000000 | B << 16 | Q << 8 | R) >>> 0; } return redMap;
 }
 function flameLight() { // 불길이 주위를 밝힌다
   const glow = (x, y, R, p) => { const x0 = max(0, (x - R) * LS | 0), x1 = min(LN - 1, (x + R) * LS | 0), y0 = max(0, (y - R) * LS | 0), y1 = min(LN - 1, (y + R) * LS | 0); for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const q = hypot((i + .5) / LS - x, (j + .5) / LS - y); if (q < R) lm[j * LN + i] += p * (1 - q / R); } };

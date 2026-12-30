@@ -6,16 +6,17 @@ const GUT = {
   fold: .36, wave: 1.1, ridge: .4, vault: .62,         // 벽 주름의 깊이와 폭(칸), 천장 주름의 깊이, 천장이 벽 쪽으로 휘어 내려오는 정도
   route: [82, 230],            // 시작점에서 출구까지의 길이(칸, 한 명 기준)
   queens: 5, brood: 3,         // 여왕 수, 처음부터 데리고 있는 고치 수
-  near: 11.5, every: [6, 8.5], keep: 5, // 이 거리 안에 사람이 오면 고치를 더 낳는다: 간격(초), 곁에 살아 있을 수 있는 수
-  fuse: .85, blast: 2.7, me: 30, foe: 72, // 고치: 터지기까지의 시간, 폭발 반경, 나와 적에게 주는 최대 피해
+  near: 15, every: 1.5, keep: 14, strays: 20, // 여왕이 사람을 알아채는 거리, 고치를 낳는 간격(초), 곁에 살아 있을 수 있는 수, 여왕과 상관없이 맵 곳곳에 있는 고치 수
+  fuse: .85, blast: 2.7, me: 34, foe: 72, // 고치: 터지기까지의 시간, 폭발 반경, 나와 적에게 주는 최대 피해
   pool: 1.6, life: 12, tick: .4, tox: 3, toxFoe: 9, // 독: 반경, 남는 시간, 피해 간격, 한 번의 피해(나, 적)
+  bile: .62, tide: [4.5, 9, 4.5], roll: 15, luck: .16, slow: .55, burn: 3, // 소화액: 수면 높이(허리), 차오르고 머물고 빠지는 시간(초), 몇 초마다 어떤 확률로 시작되는지, 걸음 배율, 초당 피해
   food: .15, mimic: .08,       // 상자를 부쉈을 때 음식과 속이는 자가 나올 확률
   walls: 15, loose: 26         // 바리케이드 수, 흩어진 상자 수
 };
 CROWD.gut = [9, 10, 10, 11, 11, 12]; // 인원수별 마디 수
 TYPES.push(
-  { name: '여왕', intro: '여왕이다. 움직이지 못하지만 가까이 가면 고치를 계속 낳는다.', hp: 620, r: .82, h: 1.8, sp: 0, dmg: 0, range: 0, wind: .75, rec: 0, heal: 30, drop: 1, n: 7, ppu: 54, pre: 'qu', dead: 3 },
-  { name: '고치', intro: '고치다! 달려와 자폭하고 독을 뿌린다. 터지기 전에 쏘면 독이 나오지 않는다.', hp: 46, r: .42, h: 1.35, sp: 5.8, dmg: 0, range: 1.3, wind: GUT.fuse, rec: 0, heal: 5, drop: .5, n: 2, ppu: 50, pre: 'co', dead: 3 }
+  { name: '여왕', intro: '여왕이다. 눈에 띄면 고치를 쉬지 않고 낳는다. 먼저 쓰러뜨리거나 빨리 벗어나자.', hp: 620, r: .82, h: 1.8, sp: 0, dmg: 0, range: 0, wind: .45, rec: 0, heal: 30, drop: 1, n: 7, ppu: 54, pre: 'qu', dead: 3 },
+  { name: '고치', intro: '고치다! 달려와 자폭하고 독을 뿌린다. 터지기 전에 쏘면 독이 나오지 않는다.', hp: 46, r: .42, h: 1.35, sp: 5.8, dmg: 0, range: 1.3, wind: GUT.fuse, rec: 0, heal: 2, drop: .5, n: 2, ppu: 50, pre: 'co', dead: 3 }
 );
 { // 여왕과 고치의 그림
   const z = atob(BROOD_DATA), o1 = new Uint8Array(BROOD_META.reduce((s, m) => s + m[1] * m[2], 0)); let o = 0, i = 0;
@@ -175,7 +176,7 @@ function digGut(sd, any) {
 function brood(_, at) { // 여왕과 고치, 망령, 속이는 자
   const B = blk.slice(0, N * N); blk.fill(0); bfs(flow, G.x | 0, G.y | 0); blk.set(B); flowCell = -1; const pool = []; for (let c = 0; c < N * N; c++) if (!grid[c] && !blk[c] && flow[c] > 18) pool.push(c); const pickC = () => pool[floor(random() * pool.length)]; // 바리케이드 너머에도 있다
   for (const q of G.queens) { spawn(7, q.x, q.y); for (let k = 0, m = 0; k < 60 && m < GUT.brood; k++) { const a = random() * TAU, r = 1.3 + random() * 1.7, x = q.x + cos(a) * r, y = q.y + sin(a) * r, c = floor(y) * N + floor(x); if (grid[c] || blk[c] || fsm(x, y) > .2) continue; spawn(8, x, y); G.en[G.en.length - 1].guard = 1; m++; } }
-  const far = () => { for (let k = 0; k < 40; k++) { const p = at(pickC()); if (G.queens.every(q => hypot(q.x - p[0], q.y - p[1]) > 5)) return p; } return at(pickC()); }; for (let k = 0; k < mob(15); k++) spawn(0, ...far()); for (let k = 0; k < mob(7); k++) spawn(4, ...far()); spawnNear(0, 13, 24);
+  const far = () => { for (let k = 0; k < 40; k++) { const p = at(pickC()); if (G.queens.every(q => hypot(q.x - p[0], q.y - p[1]) > 5)) return p; } return at(pickC()); }; for (let k = 0; k < mob(15); k++) spawn(0, ...far()); for (let k = 0; k < mob(7); k++) spawn(4, ...far()); for (let k = 0; k < mob(GUT.strays); k++) { const [x, y] = far(); spawn(8, x, y); const u = x + rr(-.4, .4), v = y + rr(-.4, .4); if (random() < .35 && fsm(u, v) < .25) spawn(8, u, v); } spawnNear(0, 13, 24);
 }
 
 /* ===== 살을 찢는다 ===== */
@@ -198,14 +199,15 @@ function heaveAt(x, y) { let z = 0; for (const q of G.quake) { const d = hypot(x
 /* ===== 여왕과 고치의 행동 ===== */
 function queenTick(e, dt, dead) {
   const d = hypot(G.x - e.x, G.y - e.y); e.vx = e.vy = 0; e.an += dt * (e.st === 'idle' ? 1.5 : 2.6); if ((e.say -= dt) < 0) { e.say = rr(4, 8); if (d < 17) sfx.queen(e.x, e.y, 1); }
+  if (!dead && (d < GUT.near && sees(e) || d < 4)) e.spot = 1.5; else if (e.spot > 0) e.spot -= dt; /* 놓친 뒤에도 잠깐은 계속 낳는다 */ if (e.bT > 0) e.bT -= dt;
   if (e.st === 'pain') { if ((e.t -= dt) < 0) e.st = 'chase'; return; }
-  if (e.st === 'wind') { if ((e.t -= dt) < 0) { e.st = 'hit'; e.t = .5; sfx.birth(e.x, e.y); bleed(e.x, e.y, .5, 16, undefined, .8); } return; }
-  if (e.st === 'hit') { if ((e.t -= dt) < 0) { e.st = 'chase'; e.bT = rr(...GUT.every); birth(e); } return; }
-  const f = flow[(G.y | 0) * N + (G.x | 0)], near = !dead && d < GUT.near && (sees(e) || d < 6); e.st = near ? 'chase' : e.wake ? 'chase' : 'idle'; e.wake = 0; if (!near) return; if (!G.told.m7 && sees(e)) { G.told.m7 = 1; say(TYPES[7].intro, 4.5); }
-  if ((e.bT = (e.bT ?? rr(2, 4)) - dt) < 0) { let n = 0, all = 0; for (const o of G.en) if (o.k === 8 && o.hp > 0) { all++; if (hypot(o.x - e.x, o.y - e.y) < 20) n++; } if (n < GUT.keep && all < mob(30)) { e.st = 'wind'; e.t = TYPES[7].wind; sfx.queen(e.x, e.y, 1.35); } else e.bT = 1.5; }
+  if (e.st === 'wind') { if ((e.t -= dt) < 0) { e.st = 'hit'; e.t = .3; sfx.birth(e.x, e.y); bleed(e.x, e.y, .5, 14, undefined, .8); birth(e); } return; }
+  if (e.st === 'hit') { if ((e.t -= dt) < 0) e.st = 'chase'; return; }
+  const on = e.spot > 0 && !dead; e.st = on || e.wake ? 'chase' : 'idle'; e.wake = 0; if (!on) { e.bT = max(e.bT || 0, .3); return; } if (!G.told.m7 && sees(e)) { G.told.m7 = 1; say(TYPES[7].intro, 4.5); sfx.queen(e.x, e.y, 1.35); }
+  if (!(e.bT > 0)) { let n = 0, all = 0; for (const o of G.en) if (o.k === 8 && o.hp > 0) { all++; if (hypot(o.x - e.x, o.y - e.y) < 16) n++; } if (n < GUT.keep && all < mob(75)) { e.st = 'wind'; e.t = TYPES[7].wind; e.bT = GUT.every; } else e.bT = .5; }
 }
 function birth(e) { // 고치 하나를 낳는다
-  let bx = e.x, by = e.y, bs = -1; for (let k = 0; k < 12; k++) { const a = random() * TAU, x = e.x + cos(a) * 1.35, y = e.y + sin(a) * 1.35, c = (y | 0) * N + (x | 0); if (meat(c) || fsm(x, y) > .25) continue; const s = (blk[c] ? 0 : 2) + random() - hypot(x - G.x, y - G.y) * .2; if (s > bs) { bs = s; bx = x; by = y; } } spawn(8, bx, by, 'chase'); const o = G.en[G.en.length - 1]; o.st = 'pain'; o.t = .55; bleed(bx, by, .3, 14);
+  let bx = e.x, by = e.y, bs = -1; for (let k = 0; k < 12; k++) { const a = random() * TAU, x = e.x + cos(a) * 1.35, y = e.y + sin(a) * 1.35, c = (y | 0) * N + (x | 0); if (meat(c) || fsm(x, y) > .25) continue; const s = (blk[c] ? 0 : 2) + random() - hypot(x - G.x, y - G.y) * .2; if (s > bs) { bs = s; bx = x; by = y; } } spawn(8, bx, by, 'chase'); const o = G.en[G.en.length - 1]; o.st = 'pain'; o.t = .4; bleed(bx, by, .3, 14);
 }
 const PODSAY = ['podhelp', 'podplease', 'podhurts', 'podmake', 'podhelp', 'podno'], PODEND = ['podstop', 'podhelp', 'podstop', 'podno'];
 function podCry(e, end) { const L = end ? PODEND : PODSAY; if (!end && G.t - (G.cryT || -9) < .5) return; G.cryT = G.t; e.vr = e.vr || rr(.92, 1.12); let k = L[random() * L.length | 0]; if (k === G.podW) k = L[random() * L.length | 0]; G.podW = k; sfx.say(k, e.x, e.y, e.vr * (end ? 1.06 : 1)); }
@@ -231,11 +233,23 @@ function podBurst(x, y) { // 자폭: 살점과 독을 뿌린다
   for (const o of G.en) if (o.hp > 0 && (net.apply ? o.own === net.me : net.mine(o))) { const q = near(o); if (q) hurt(o, GUT.foe * (.4 + .6 * q), 1, src); } if (!net.apply) for (const f of G.near.slice()) { const q = near(f); if (q && !f.gone) hurtFu(f, GUT.foe * (.5 + q), true); }
   const q = near(G); if (q && !G.dieT) { G.by = 'pod'; hurtMe(GUT.me * (.4 + .6 * q), src); if (G.hp > 0) G.by = ''; }
 }
+const bileUp = () => stage === 8 && G.wl > .1; // 소화액이 발목 위로 찼는지
+function bileTurn(st) { // 0: 없음 1: 차오름 2: 가득 3: 빠짐
+  G.bileT = G.bileT ?? .5; G.fl.st = st; G.fl.t = st ? GUT.tide[st - 1] : 40; if (st === 1) { sfx.gurgle(); sfx.bowel(); sfx.bowel(); heave(G.x, G.y, 1.6); G.shake = max(G.shake, .5); say('소화액이 차오른다! 느려지고 계속 다친다. 빠질 때까지 버티자.', 4.5); } else if (st === 3) { sfx.gurgle(); say('소화액이 빠지기 시작한다.'); }
+}
+function bileClock(st, t) { st = clamp(st | 0, 0, 3); if (G.fl.st !== st) { bileTurn(st); G.fl.t = t; } else if (abs(G.fl.t - t) > .8) G.fl.t = t; } // 여럿이면 번호가 가장 빠른 사람의 시계를 따른다
+function bileTick(dt) { // 소화액은 사람에게만 해롭다
+  const F = G.fl; if ((F.t -= dt) < 0) { if (F.st) bileTurn((F.st + 1) % 4); else if (!net.lead()) F.t = 1; else if (random() < GUT.luck) bileTurn(1); else F.t = GUT.roll; }
+  const e = q => q * q * (3 - 2 * q), q = F.st === 1 ? e(clamp(1 - F.t / GUT.tide[0])) : F.st === 2 ? 1 : F.st === 3 ? e(clamp(F.t / GUT.tide[2])) : 0; G.wl = GUT.bile * q; if (G.wl < .02) { G.bileT = .5; return; }
+  if (random() < dt * 26 * q) { const a = random() * TAU, d = rr(.6, 8), x = G.x + cos(a) * d, y = G.y + sin(a) * d; if (!solid(x, y)) part(x, y, G.wl + .02, 0, 0, rr(.3, 1), rr(.3, .7), shade('brass', rr(.5, 1)), rr(.02, .07), 2, 0); } // 거품
+  if (bileUp() && G.z < G.wl && !G.dieT && (G.bileT -= dt) < 0) { G.bileT = 1; G.hp -= GUT.burn; G.pain = min(1, G.pain + .2); sfx.acid(); if (G.hp <= 0) { G.by = 'bile'; G.hp = .01; hurtMe(1); } }
+}
 function poolMap() { poolAt.fill(0); for (const p of G.pools) for (let b = floor(p.y - p.r); b <= p.y + p.r; b++) for (let a = floor(p.x - p.r); a <= p.x + p.r; a++) if (a > 0 && b > 0 && a < N && b < N) poolAt[b * N + a] = 1; }
 const inPool = (x, y) => poolAt[(y | 0) * N + (x | 0)] && G.pools.some(p => p.t > .4 && hypot(p.x - x, p.y - y) < p.r * .9 * min(1, p.a * 4));
 
 function freeQueen(q) { q.off = 1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const X = (q.x | 0) + a, Y = (q.y | 0) + b; if (hypot(X + .5 - q.x, Y + .5 - q.y) < 1.6 && X > 0 && Y > 0 && X < N && Y < N && !tall8[Y * N + X]) blk[Y * N + X] = 0; } flowCell = -1; } // 여왕이 있던 자리로 지나갈 수 있다
 function gutTick(dt) {
+  bileTick(dt);
   if ((G.nearT -= dt) < 0) { G.nearT = .25; for (const q of G.queens) if (!q.off && !G.en.some(e => e.k === 7 && e.hp > 0 && hypot(e.x - q.x, e.y - q.y) < 1)) freeQueen(q); G.near = G.fu.filter(f => !f.gone && abs(f.x - G.x) < 19 && abs(f.y - G.y) < 19); G.hard = G.near; } if (G.en.some(e => e.gone)) G.en = G.en.filter(e => !e.gone);
   for (const f of G.near) { f.hit = max(0, f.hit - dt); f.z = G.quake.length ? max(0, heaveAt(f.x, f.y)) : 0; } for (const q of G.quake) q.t += dt; if (G.quake.length) G.quake = G.quake.filter(q => q.t < 2.2);
   // 독: 닿으면 나도 적도 계속 다친다
@@ -249,7 +263,7 @@ function gutTick(dt) {
   if (!G.told.bar) for (const f of G.near) if (f.cells?.length && hypot(f.x - G.x, f.y - G.y) < 3.4 && clearLine(G.x, G.y, f.x - (f.x - G.x) * .3, f.y - (f.y - G.y) * .3)) { G.told.bar = 1; say('나무로 막은 바리케이드다. 쏘거나 후려쳐서 부수자.', 4); break; }
   // 거대한 심장 소리, 꾸르륵거리는 소리, 떨어지는 점액
   G.pulse = max(0, G.pulse - dt * 2.4); if ((G.hbT -= dt) < 0) { G.hbT = 2.5; G.pulse = 1; sfx.heart(); } if ((G.gurT -= dt) < 0) { G.gurT = rr(5, 13); sfx.bowel(); } if (random() < dt * 5) { const a = random() * TAU, d = rr(.8, 7), x = G.x + cos(a) * d, y = G.y + sin(a) * d; if (!solid(x, y)) part(x, y, HC - .06, 0, 0, 0, 1.2, shade(random() < .5 ? 'red' : 'wall', rr(.3, .8)), .03, 8, 0); }
-  if (!G.dieT && (G.spawnT -= dt) < 0) { G.spawnT = rr(9, 15) * net.slow(); let n = 0; for (const e of G.en) if (e.hp > 0 && e.st !== 'idle' && e.k !== 7 && (!net.on || e.own === net.me)) n++; if (n < 4) spawnNear(random() < .72 ? 0 : 4, 10, 22); }
+  if (!G.dieT && (G.spawnT -= dt) < 0) { G.spawnT = rr(7, 12) * net.slow(); let n = 0; for (const e of G.en) if (e.hp > 0 && e.st !== 'idle' && e.k !== 7 && (!net.on || e.own === net.me)) n++; if (n < 6) { const q = random(); spawnNear(q < .42 ? 0 : q < .62 ? 4 : 8, 10, 22); } }
 }
 
 /* ===== 화면 ===== */
@@ -269,7 +283,7 @@ function gutWalls(cam, dirx, diry, plx, ply, att, fl) {
 function gutVault(x, rx, ry, far, px, py, cz, hor, gl, att, fl) { // 천장을 앞에서부터 훑으며 늘어진 주름을 그린다
   if (hor < 1) return; let d0 = max(.12, (HC - .95 - cz) * focal / hor), z0 = HC - sagAt(px + rx * d0, py + ry * d0), yb = 0, y0 = hor - (z0 - cz) * focal / d0;
   for (let n = 0; n < 130 && d0 < far; n++) {
-    let d1 = d0 + .03 + d0 * .045; if (d1 > far) d1 = far; const x1 = px + rx * d1, y1 = py + ry * d1, z1 = HC - sagAt(x1, y1), s1 = hor - (z1 - cz) * focal / d1;
+    let d1 = d0 + .035 + d0 * .062; if (d1 > far) d1 = far; const x1 = px + rx * d1, y1 = py + ry * d1, z1 = HC - sagAt(x1, y1), s1 = hor - (z1 - cz) * focal / d1;
     if (s1 > yb + .5) { const c = (y1 | 0) * N + (x1 | 0), li = (y1 * LS | 0) * LN + (x1 * LS | 0), sl = (z0 - z1) / (d1 - d0), k = .72 + (HC - z1) * .5 + (sl > 0 ? min(.5, sl * .5) : max(-.4, sl * .5)); yb = vaultRow(x, yb, s1, y0, d0, d1, px, py, rx, ry, (min(1.12, lm[li] || 0) * gl * att(d1) * k + fl(d1) * k) * LV); }
     d0 = d1; z0 = z1; y0 = s1;
   }

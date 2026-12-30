@@ -169,7 +169,7 @@ function rayBox(f, ox, oy, oz, a, sl) {
 }
 const chips = (f, x, y, z, a, n) => { for (let k = 0; k < n; k++) part(x, y, z, -cos(a) * rr(.5, 2.5) + rr(-1, 1), -sin(a) * rr(.5, 2.5) + rr(-1, 1), rr(-.3, 2), rr(.5, 1.6), f.mim ? shade('stain', rr(0, .15)) : shade(KIND[f.k][3], rr(.3, .8)), rr(.025, .06)); };
 const bubble = (x, y, z) => part(x, y, z, rr(-.1, .1), rr(-.1, .1), rr(.3, .7), rr(.5, 1.5), shade('glow', rr(.3, .8)), rr(.02, .05), -.4, 0);
-const wake = (x, y) => { for (let k = 0; k < 3; k++) part(x + rr(-.3, .3), y + rr(-.3, .3), G.wl + .02, rr(-.6, .6), rr(-.6, .6), rr(.5, 1.2), rr(.2, .45), shade('glow', rr(.2, .7)), rr(.015, .03), 7, 0); };
+const wake = (x, y) => { for (let k = 0; k < 3; k++) part(x + rr(-.3, .3), y + rr(-.3, .3), G.wl + .02, rr(-.6, .6), rr(-.6, .6), rr(.5, 1.2), rr(.2, .45), shade(stage === 8 ? 'brass' : 'glow', rr(.2, .7)), rr(.015, .03), 7, 0); };
 function dropFu(f) { if (!f.gone && !f.rev) net.did('f', f.id); f.gone = true; if (f.cells) { for (const c of f.cells) { blk[c] = 0; if (stage === 8) tall8[c] = 0; } flowCell = -1; } G.near = G.near.filter(o => o !== f); G.hard = G.hard.filter(o => o !== f); }
 function hurtFu(f, d, quiet) {
   if (f.gone || f.leaf) return; if (f.pipe) return hitPipe(f, d, quiet); if (f.mim) return reveal(f); f.hp -= d; f.hit = .1; if (!quiet) sfx.knock(f.x, f.y, .8); if (f.flo) { f.vx += cos(G.a) * d * .022; f.vy += sin(G.a) * d * .022; f.va += rr(-1, 1) * d * .02; }
@@ -289,15 +289,15 @@ const SN = Float32Array.from({ length: 1024 }, (_, i) => sin(i / 1024 * TAU)), W
 for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) WN[y * 128 + x] = vnoise(x, y, 16, 128) * .5 + vnoise(x, y, 8, 128) * .32 + vnoise(x + 7, y + 3, 4, 128) * .18; for (let i = 0; i < 1024; i++) EXP[i] = Math.exp(-i / 128);
 let UP = new Int16Array(1); // 이 점이나 그 위로 처음 만나는 물체의 줄(없으면 -1)
 function waterPass(cam, dirx, diry) {
-  const { x: px, y: py, z: cz, hor, gl, flash } = cam, tm = G.t, w = G.wl + sin(tm * .9) * .01, h = cz - w, open = stage === 4; if (h < .025) return drown(cam);
+  const { x: px, y: py, z: cz, hor, gl, flash } = cam, tm = G.t, w = G.wl + sin(tm * .9) * .01, h = cz - w, open = stage === 4, bile = stage === 8, pools = bile && G.pools.length > 0; if (h < .025) return drown(cam);
   const pw = W / 2 / focal, plx = -diry * pw, ply = dirx * pw, LK = LOOK[stage]; for (let y = 0; y < hor && y < H; y++) RD[y] = open ? 1e9 : (HC - cz) * focal / (hor - y - .5);
-  const cr = open ? 10 : 50, cg = open ? 44 : 74, cb = open ? 56 : 58, k2 = 2 * h * focal, sunX = open ? W / 2 + Math.tan(clamp(wrap(SUN[0] - cam.a), -1.4, 1.4)) * focal : 0, sunOn = open && abs(wrap(SUN[0] - cam.a)) < 1.35;
+  const cr = bile ? 232 : open ? 10 : 50, cg = bile ? 172 : open ? 44 : 74, cb = bile ? 40 : open ? 56 : 58, k2 = 2 * h * focal, sunX = open ? W / 2 + Math.tan(clamp(wrap(SUN[0] - cam.a), -1.4, 1.4)) * focal : 0, sunOn = open && abs(wrap(SUN[0] - cam.a)) < 1.35;
   if (open) { if (UP.length !== W * H) UP = new Int16Array(W * H); for (let x = 0; x < W; x++) UP[x] = zb[x] < 1e8 ? 0 : -1; for (let y = 1, o = W; y < H; y++) for (let x = 0; x < W; x++, o++) UP[o] = zb[o] < 1e8 ? y : UP[o - W]; }
   for (let y = max(0, ceil(hor)); y < H; y++) {
     const yy0 = y + .5 - hor; if (yy0 < .3) continue; const dw = h * focal / yy0; if (!open && dw > 60) continue; const fd = open ? 1e9 : cz * focal / yy0, A = gl / (1 + LK.att * dw * dw), F = (flash * .85 / (1 + .05 * dw * dw) + LK.near / (1 + LK.reach * dw * dw)), amp = (open ? 9 : 5) / (1 + dw * .22), cosg = 1 - h / sqrt(h * h + dw * dw), fr = open ? .07 + .68 * cosg ** 7 : .2 + .42 * cosg ** 2, lim = max(-1, 2 * hor - y - 1), step = 2 + ((y - hor) >> 5), sc = dw > 14 ? .4 : 1;
     let wx = px + dw * (dirx - plx * (1 - 1 / W)), wy = py + dw * (diry - ply * (1 - 1 / W)); const ix = dw * plx * 2 / W, iy = dw * ply * 2 / W, t1 = tm * 5, t2 = tm * 3.4, t3 = tm * 2.6, t4 = tm * 3.7, s1 = 15 * sc, s2 = 6 * sc; let ry = -9, rx = 0;
     for (let x = 0, o = y * W; x < W; x++, o++, wx += ix, wy += iy) {
-      const zo = zb[o], s = zo < fd ? zo : fd; if (s <= dw) { ry = -9; continue; }
+      const zo = zb[o], s = zo < fd ? zo : fd; if (s <= dw) { ry = -9; continue; } if (pools && poolAt[(wy | 0) * N + (wx | 0)]) { const p = toxic(wx, wy); if (p) { out[o] = cmap[LV * 256 + p]; continue; } } /* 독은 소화액 위에 떠 있다 */
       const n = WN[((wx * s1 + t1 | 0) & 127) + (((wy * s1 - t2 | 0) & 127) << 7)] + WN[((wx * s2 - t3 | 0) & 127) + (((wy * s2 + t4 | 0) & 127) << 7)] - 1; let q, yy;
       if (x & 1 && ry >= 0) { yy = ry; q = rx < W - 1 ? rx + 1 : rx; } else {
         q = x + n * amp * 2 | 0; if (q < 0) q = 0; else if (q >= W) q = W - 1; yy = y - 1 + (n * amp | 0); if (yy >= y) yy = y - 1;
@@ -310,7 +310,7 @@ function waterPass(cam, dirx, diry) {
   }
 }
 function drown(cam) { // 물속: 일렁이고, 멀수록 탁하게 사라진다
-  if (buf2.length !== out.length) buf2 = new Uint32Array(out.length); buf2.set(out); const { z: cz, hor } = cam, tm = G.t, open = stage === 4, dk = .55 + .45 * G.air, fr = (open ? 6 : 14) * dk, fg = (open ? 46 : 60) * dk, fb = (open ? 70 : 56) * dk;
+  if (buf2.length !== out.length) buf2 = new Uint32Array(out.length); buf2.set(out); const { z: cz, hor } = cam, tm = G.t, open = stage === 4, dk = .55 + .45 * G.air, bile = stage === 8, fr = (bile ? 150 : open ? 6 : 14) * dk, fg = (bile ? 98 : open ? 46 : 60) * dk, fb = (bile ? 18 : open ? 70 : 56) * dk;
   for (let y = 0; y < H; y++) { const q = y + .5 - hor, fd = open ? 1e9 : q > 0 ? cz * focal / q : (HC - cz) * focal / -q, off = sin(y * .09 + tm * 2.4) * 2.2 + sin(y * .031 - tm * 1.3) * 2.4; for (let x = 0; x < W; x++) { const o = y * W + x, X = clamp(x + off + sin(x * .05 + tm * 1.7) * 1.4 | 0, 0, W - 1), i = y * W + X, s = min(zb[i], fd), f = EXP[min(1023, s * 46) | 0] * dk, c = buf2[i], ca = 1 + (WN[((x + tm * 20 | 0) & 127) + ((y * 2 + tm * 14 & 127) << 7)] - .5) * .5, n = (1 - f / dk) * ca; out[o] = (0xff000000 | min(255, (c >> 16 & 255) * f * .95 + fb * n) << 16 | min(255, (c >> 8 & 255) * f * .95 + fg * n) << 8 | min(255, (c & 255) * f * .62 + fr * n)) >>> 0; } }
 }
 
