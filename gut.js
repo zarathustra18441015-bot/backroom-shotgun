@@ -10,7 +10,7 @@ const GUT = {
   fuse: .85, blast: 2.7, me: 34, foe: 72, // 고치: 터지기까지의 시간, 폭발 반경, 나와 적에게 주는 최대 피해
   pool: 1.6, life: 12, tick: .4, tox: 3, toxFoe: 9, // 독: 반경, 남는 시간, 피해 간격, 한 번의 피해(나, 적)
   bile: .62, tide: [4.5, 9, 4.5], roll: 15, luck: .16, slow: .55, burn: 3, // 소화액: 수면 높이(허리), 차오르고 머물고 빠지는 시간(초), 몇 초마다 어떤 확률로 시작되는지, 걸음 배율, 초당 피해
-  food: .25, mimic: .08,       // 상자를 부쉈을 때 음식과 속이는 자가 나올 확률
+  food: .25, more: [.6, .9], mimic: .08,       // 상자를 부쉈을 때 음식이 나올 확률, 음식이 한 개·두 개까지일 누적 확률(나머지는 세 개), 속이는 자가 나올 확률
   walls: 15, loose: 26         // 바리케이드 수, 흩어진 상자 수
 };
 CROWD.gut = [9, 10, 10, 11, 11, 12]; // 인원수별 마디 수
@@ -118,8 +118,13 @@ Object.assign(KIND, {
   gplank: [F => { for (const y of [-.4, .36]) solidBox(F, -.07, y, 0, -.01, y + .07, 1.52, plankP(7, .46)); for (const [z, y0, y1, k] of [[.1, -.5, .5, 1], [.44, -.47, .52, 2], [.8, -.52, .46, 3], [1.14, -.49, .5, 4]]) solidBox(F, -.01, y0, z, .045, y1, z + .23, plankP(k * 9, .56 + k * .035), ''); }, 34, 0, 'wood'],
   gbox: [F => solidBox(F, -.24, -.26, 0, .24, .26, .44, crateP(8)), 26, 0, 'wood']
 });
-function crateDrop(f) { // 부서진 상자에서 드물게 무언가 나온다
-  if (net.apply || f.k === 'gplank') return; const q = random(); if (q < GUT.food) return dropFood(random() * 8 | 0, f.x, f.y); if (q > GUT.food + GUT.mimic) return;
+function crateFood(f) { // 한 개에서 세 개까지, 많을수록 드물다. 여러 개면 둘레로 흩어진다
+  const q = random(), n = q < GUT.more[0] ? 1 : q < GUT.more[1] ? 2 : 3, a = random() * TAU, k = random() * 8 | 0;
+  for (let i = 0; i < n; i++) { let x = f.x, y = f.y; if (n > 1) for (const R of [.42, .28, .14]) { const u = f.x + cos(a + i * TAU / n) * R, v = f.y + sin(a + i * TAU / n) * R; if (fat(u, v) < .35) { x = u; y = v; break; } } dropFood((k + i * 3) % 8, x, y); }
+  if (!G.told.boxF) { G.told.boxF = 1; say('상자에서 음식이 나왔다. 다른 상자에도 들어 있을 수 있다.', 3.5); }
+}
+function crateDrop(f) { // 부서진 상자에서 무언가 나온다. 사람이 이 맵에서 처음 부순 상자에는 반드시 음식이 있다
+  if (net.apply || f.k === 'gplank') return; const first = !G.foeHit && G.told.box !== G.seed, q = random(); if (first) G.told.box = G.seed; if (first || q < GUT.food) return crateFood(f); if (q > GUT.food + GUT.mimic) return;
   spawn(4, f.x, f.y, 'chase'); goo(G.en[G.en.length - 1], f.x, f.y, .8, 26); sfx.scrape(f.x, f.y); G.shake = max(G.shake, .3); say('상자 안에 속이는 자가 숨어 있었다!', 3.5);
 }
 
@@ -230,7 +235,7 @@ function podPop(e) { e.hp = 0; e.st = 'die'; e.t = 99; e.gone = true; net.popped
 function podBurst(x, y) { // 자폭: 살점과 독을 뿌린다
   const D = hypot(x - G.x, y - G.y); sfx.pop(x, y); G.shake = max(G.shake, 1.1 / (1 + D * .18)); heave(x, y, .8); for (let k = 0; k < 70; k++) { const a = random() * TAU, v = rr(.8, 6); part(x + rr(-.2, .2), y + rr(-.2, .2), rr(.3, 1.1), cos(a) * v, sin(a) * v, rr(.4, 4.6), rr(.7, 2.2), k % 3 ? shade('green', rr(.2, 1)) : shade(k & 1 ? 'grey' : 'red', rr(.2, .9)), rr(.03, .12), 9, .05); } for (let k = 0; k < 18; k++) part(x + rr(-.6, .6), y + rr(-.6, .6), rr(.3, 1.2), rr(-.8, .8), rr(-.8, .8), rr(.1, .8), rr(.6, 1.6), shade('green', rr(.1, .4)), rr(.2, .45), -.1, 0, 1); splat(x, y, 1.1, 'red', .14);
   G.pools.push({ x, y, r: GUT.pool, t: GUT.life, a: 0, ph: random() * 9 }); poolMap(); const near = o => { const d = hypot(o.x - x, o.y - y); return d < GUT.blast && clearLine(x, y, o.x, o.y) ? 1 - d / GUT.blast : 0; }, src = { x, y };
-  for (const o of G.en) if (o.hp > 0 && (net.apply ? o.own === net.me : net.mine(o))) { const q = near(o); if (q) hurt(o, GUT.foe * (.4 + .6 * q), 1, src); } if (!net.apply) for (const f of G.near.slice()) { const q = near(f); if (q && !f.gone) hurtFu(f, GUT.foe * (.5 + q), true); }
+  for (const o of G.en) if (o.hp > 0 && (net.apply ? o.own === net.me : net.mine(o))) { const q = near(o); if (q) hurt(o, GUT.foe * (.4 + .6 * q), 1, src); } G.foeHit = 1; if (!net.apply) for (const f of G.near.slice()) { const q = near(f); if (q && !f.gone) hurtFu(f, GUT.foe * (.5 + q), true); } G.foeHit = 0;
   const q = near(G); if (q && !G.dieT) { G.by = 'pod'; hurtMe(GUT.me * (.4 + .6 * q), src); if (G.hp > 0) G.by = ''; }
 }
 const bileUp = () => stage === 8 && G.wl > .1; // 소화액이 발목 위로 찼는지
@@ -259,7 +264,7 @@ function gutTick(dt) {
   // 여왕의 몸은 지나갈 수 없다
   for (const q of G.en) if (q.k === 7 && q.hp > 0 && abs(q.x - G.x) < 20) { const push = (o, R0) => { const dx = o.x - q.x, dy = o.y - q.y, d = hypot(dx, dy); if (d < R0 && d > 1e-3) gutSlide(o, dx / d * (R0 - d), dy / d * (R0 - d), .28); }; if (G.z < 1.4) push(G, 1.02); for (const e of G.en) if (e !== q && e.hp > 0 && (!net.on || e.own === net.me)) push(e, .98); }
   // 막힌 적은 바리케이드를 두드린다
-  if ((G.bangT -= dt) < 0) { G.bangT = .55; for (const e of G.en) if (e.hp > 0 && e.st === 'chase' && e.k !== 7 && (!net.on || e.own === net.me) && flow[(e.y | 0) * N + (e.x | 0)] < 0) { const f = G.near.find(f => !f.gone && hypot(f.x - e.x, f.y - e.y) < .95); if (f) hurtFu(f, 8); } }
+  if ((G.bangT -= dt) < 0) { G.bangT = .55; for (const e of G.en) if (e.hp > 0 && e.st === 'chase' && e.k !== 7 && (!net.on || e.own === net.me) && flow[(e.y | 0) * N + (e.x | 0)] < 0) { const f = G.near.find(f => !f.gone && hypot(f.x - e.x, f.y - e.y) < .95); if (f) { G.foeHit = 1; hurtFu(f, 8); G.foeHit = 0; } } }
   if (!G.told.bar) for (const f of G.near) if (f.cells?.length && hypot(f.x - G.x, f.y - G.y) < 3.4 && clearLine(G.x, G.y, f.x - (f.x - G.x) * .3, f.y - (f.y - G.y) * .3)) { G.told.bar = 1; say('나무로 막은 바리케이드다. 부수면 상자에서 음식이 나오기도 한다.', 4); break; }
   // 거대한 심장 소리, 꾸르륵거리는 소리, 떨어지는 점액
   G.pulse = max(0, G.pulse - dt * 2.4); if ((G.hbT -= dt) < 0) { G.hbT = 2.5; G.pulse = 1; sfx.heart(); } if ((G.gurT -= dt) < 0) { G.gurT = rr(5, 13); sfx.bowel(); } if (random() < dt * 5) { const a = random() * TAU, d = rr(.8, 7), x = G.x + cos(a) * d, y = G.y + sin(a) * d; if (!solid(x, y)) part(x, y, HC - .06, 0, 0, 0, 1.2, shade(random() < .5 ? 'red' : 'wall', rr(.3, .8)), .03, 8, 0); }
