@@ -58,7 +58,7 @@
 | `link.js` | 기기끼리 직접 잇는 통신 |
 | `relay.js` | 직접 이어지지 않을 때 쓰는 암호화된 중계 통신 |
 | `talk.js` | 음성채팅 |
-| `sprites.js`, `suit.js`, `brood.js`, `voices.js`, `brood_voice.js` | 그림과 목소리 데이터 |
+| `sprites.js`, `suit.js`, `brood.js`, `voices.js`, `brood_voice.js`, `gut_sound.js` | 그림과 목소리, 배경음 데이터 |
 
 빌드 과정이 없습니다. 내 컴퓨터에서 열어 보려면 이 폴더에서 `python3 -m http.server`를 실행하고 `http://localhost:8000`을 엽니다.
 
@@ -67,3 +67,8 @@
 - 레벨 5 "안전한 마트"는 SCP 재단의 [SCP-3008](https://scp-wiki.wikidot.com/scp-3008)(Mortos 작, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ko))에서 모티브를 얻었습니다.
 - 글꼴: [Galmuri](https://github.com/quiple/galmuri) (SIL Open Font License 1.1)
 - 통신: [PeerJS](https://github.com/peers/peerjs) 1.5.5 (MIT, `lib/peerjs-LICENSE.txt`)
+
+## 소리
+
+- 고치의 목소리는 실제 사람이 아니라 음성 합성으로 만들었다. Bark(MIT)와 Chatterbox(MIT)로 대사를 만들고, 쉰 목소리와 막힌 소리로 가공했다.
+- 레벨 7의 배경음과 고치 목소리에 섞인 질척이는 소리는 Freesound의 CC0 녹음을 FSD50K에서 받아 가공했다. 녹음: Jamsponge, Kneedless, LampEight, ProductionNow, S_Beuting, Woodylein, martinimeniscus, noahspidey2, vjoe1985.

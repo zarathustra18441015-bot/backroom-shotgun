@@ -15,8 +15,8 @@ const GUT = {
 };
 CROWD.gut = [9, 10, 10, 11, 11, 12]; // 인원수별 마디 수
 TYPES.push(
-  { name: '여왕', intro: '여왕이다. 눈에 띄면 고치를 쉬지 않고 낳는다. 먼저 쓰러뜨리거나 빨리 벗어나자.', hp: 620, r: .82, h: 1.8, sp: 0, dmg: 0, range: 0, wind: .45, rec: 0, heal: 30, drop: 1, n: 7, ppu: 54, pre: 'qu', dead: 3 },
-  { name: '고치', intro: '고치다! 달려와 자폭하고 독을 뿌린다. 터지기 전에 쏘면 독이 나오지 않는다.', hp: 46, r: .42, h: 1.35, sp: 5.8, dmg: 0, range: 1.3, wind: GUT.fuse, rec: 0, heal: 2, drop: .5, n: 2, ppu: 50, pre: 'co', dead: 3 }
+  { name: '여왕', intro: '사람들을 고치로 만든 여왕이다. 살려 두면 고치를 쉬지 않고 낳는다.', hp: 620, r: .82, h: 1.8, sp: 0, dmg: 0, range: 0, wind: .45, rec: 0, heal: 30, drop: 1, n: 7, ppu: 54, pre: 'qu', dead: 3 },
+  { name: '고치', intro: '고치 안에 사람이 갇혀 있다! 거미 다리에 끌려와 자폭한다. 터지기 전에 쏘면 독이 나오지 않는다.', hp: 46, r: .42, h: 1.35, sp: 5.8, dmg: 0, range: 1.3, wind: GUT.fuse, rec: 0, heal: 2, drop: .5, n: 2, ppu: 50, pre: 'co', dead: 3 }
 );
 { // 여왕과 고치의 그림
   const z = atob(BROOD_DATA), o1 = new Uint8Array(BROOD_META.reduce((s, m) => s + m[1] * m[2], 0)); let o = 0, i = 0;
@@ -214,10 +214,14 @@ function queenTick(e, dt, dead) {
 function birth(e) { // 고치 하나를 낳는다
   let bx = e.x, by = e.y, bs = -1; for (let k = 0; k < 12; k++) { const a = random() * TAU, x = e.x + cos(a) * 1.35, y = e.y + sin(a) * 1.35, c = (y | 0) * N + (x | 0); if (meat(c) || fsm(x, y) > .25) continue; const s = (blk[c] ? 0 : 2) + random() - hypot(x - G.x, y - G.y) * .2; if (s > bs) { bs = s; bx = x; by = y; } } spawn(8, bx, by, 'chase'); const o = G.en[G.en.length - 1]; o.st = 'pain'; o.t = .4; bleed(bx, by, .3, 14);
 }
-const PODSAY = ['podhelp', 'podplease', 'podhurts', 'podmake', 'podhelp', 'podno'], PODEND = ['podstop', 'podhelp', 'podstop', 'podno'];
-function podCry(e, end) { const L = end ? PODEND : PODSAY; if (!end && G.t - (G.cryT || -9) < .5) return; G.cryT = G.t; e.vr = e.vr || rr(.92, 1.12); let k = L[random() * L.length | 0]; if (k === G.podW) k = L[random() * L.length | 0]; G.podW = k; sfx.say(k, e.x, e.y, e.vr * (end ? 1.06 : 1)); }
-function podNoise(e, mv, dt, d) { // 여섯 다리가 바닥을 긁는 소리와 비명
-  if (d > 20) return; if ((e.leg = (e.leg || 0) + mv) > .62) { e.leg = 0; sfx.skitter(e.x, e.y); } if (e.st !== 'idle' && e.st !== 'wind' && (e.say -= dt) < 0) { e.say = rr(2, 4.2); if (d < 18) podCry(e); }
+// 고치 속에는 아직 살아 있는 사람이 있다. 밖의 소리를 겨우 듣고 살려 달라고, 도망치라고 외치지만 몸은 거미 다리에 끌려간다
+const PODSAY = { hear: ['some', 'help', 'some'], plead: ['help', 'out', 'run', 'cant', 'away', 'plz', 'help'], end: ['no', 'r1', 'sorry'] }; let podV = [];
+function podCry(e, how) { // 사람마다 목소리가 다르다. 한꺼번에 두 명까지만 말하고, 터지기 직전의 외침은 언제나 들린다
+  podV = podV.filter(h => h.on); if (how !== 'end' && (podV.length > 1 || G.t - (G.cryT ?? -9) < .5)) return; if (how === 'end' && podV.length > 3) return; e.vo = e.vo || 'abc'[random() * 3 | 0]; const L = PODSAY[how].filter(k => VOICES[`pod_${e.vo}_${k}`]); e.vr = e.vr || rr(.95, 1.05); let k = L[random() * L.length | 0]; if (k === G.podW) k = L[random() * L.length | 0]; G.podW = k; G.cryT = G.t; e.voc?.stop(.05); e.voc = sfx.plead(`pod_${e.vo}_${k}`, e.x, e.y, e.vr); if (e.voc) podV.push(e.voc);
+}
+function podNoise(e, mv, dt, d) { // 다리 긁는 소리와 갇힌 사람의 목소리
+  if ((e.leg = (e.leg || 0) + mv) > .8) { e.leg = 0; if (d < 7) sfx.skitter(e.x, e.y); } if (e.voc?.on) e.voc.move(e.x, e.y);
+  const run = e.st !== 'idle'; if (run !== !!e.ran) { e.ran = run; e.say = run ? rr(0, .25) : rr(.5, 4); } /* 알아챈 순간 바로 외친다 */ if (d > 14 || e.st === 'wind' || G.dieT || (e.say -= dt) >= 0) return; if (run) { e.say = rr(2.8, 4.8); podCry(e, 'plead'); } else { e.say = rr(4, 8); if (d < 12 && hypot(G.vx, G.vy) > 1) podCry(e, 'hear'); }
 }
 function podTick(e, dt, dead) {
   const T0 = TYPES[8], dx = G.x - e.x, dy = G.y - e.y, d = hypot(dx, dy) || 1e-3, see = d < 20 && sees(e); let mx = 0, my = 0, sp = T0.sp; if (see && d < 13 && e.st !== 'idle' && !G.told.m8) { G.told.m8 = 1; say(T0.intro, 5); }
@@ -225,13 +229,13 @@ function podTick(e, dt, dead) {
   if (e.st === 'idle') { if (e.wake && (e.wake -= dt) <= 0) e.st = 'chase'; if (!dead && see && d < (G.cr > .5 ? 7 : 16)) { e.st = 'chase'; e.say = 0; for (const o of G.en) if (o.k === 8 && o.st === 'idle' && !o.wake && hypot(o.x - e.x, o.y - e.y) < 4) o.wake = rr(.15, .7); } if ((e.t -= dt) < 0) { e.t = rr(1.5, 5); e.dir = random() * TAU; e.go = random() < .35; } if (e.go) { mx = cos(e.dir); my = sin(e.dir); sp = .8; } }
   else if (e.st === 'pain') { if ((e.t -= dt) < 0) e.st = 'chase'; }
   else if (e.st === 'wind') { mx = dx / d; my = dy / d; sp = d > .8 ? 1.5 : 0; if (random() < dt * 26) part(e.x + rr(-.3, .3), e.y + rr(-.3, .3), rr(.3, 1), rr(-.4, .4), rr(-.4, .4), rr(.4, 1.2), rr(.3, .6), shade('green', rr(.4, 1)), rr(.03, .07), -.5); if ((e.t -= dt) < 0) return podPop(e); }
-  else if (see && d < T0.range) { e.st = 'wind'; e.t = GUT.fuse; podCry(e, true); sfx.swell(e.x, e.y); }
+  else if (see && d < T0.range) { e.st = 'wind'; e.t = GUT.fuse; podCry(e, 'end'); sfx.swell(e.x, e.y); }
   else { const c = (e.y | 0) * N + (e.x | 0); if (see && wayClear(e.x, e.y, G.x, G.y, .3)) { mx = dx / d; my = dy / d; const w = sin(e.an * 1.1) * min(.55, d * .11); [mx, my] = [mx - my * w, my + mx * w]; } else { let b = flow[c] < 0 ? 9999 : flow[c], tx = dx, ty = dy; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { if (!i && !j) continue; const f = flow[c + i + j * N]; if (f < 0 || f >= b || i && j && (meat(c + i) || meat(c + j * N))) continue; b = f; tx = (e.x | 0) + i + .5 - e.x; ty = (e.y | 0) + j + .5 - e.y; } const l = hypot(tx, ty) || 1; mx = tx / l; my = ty / l; } if (d > 40) sp *= .5; }
   for (const o of G.en) if (o !== e && o.hp > 0 && o.k !== 7) { const ax = e.x - o.x, ay = e.y - o.y, q = ax * ax + ay * ay; if (q < .7 && q > 1e-5) { const l = sqrt(q); mx += ax / l * (.84 - l) * 1.3; my += ay / l * (.84 - l) * 1.3; } }
   const x0 = e.x, y0 = e.y; gutSlide(e, (mx * sp + e.vx) * dt, (my * sp + e.vy) * dt, .3); carPush(e, .3); const mv = hypot(e.x - x0, e.y - y0); e.an += mv * 4.4 + dt * .6; podNoise(e, mv, dt, d);
 }
 function queenFell(e, mine) { bleed(e.x, e.y, .9, 90, undefined, 1.5); heave(e.x, e.y, 1.2); if (mine || !net.on) say('여왕이 쓰러졌다. 이 방에서는 더 이상 고치가 나오지 않는다.', 4); }
-function podPop(e) { e.hp = 0; e.st = 'die'; e.t = 99; e.gone = true; net.popped(e); podBurst(e.x, e.y); }
+function podPop(e) { e.voc?.stop(.03); e.hp = 0; e.st = 'die'; e.t = 99; e.gone = true; net.popped(e); podBurst(e.x, e.y); }
 function podBurst(x, y) { // 자폭: 살점과 독을 뿌린다
   const D = hypot(x - G.x, y - G.y); sfx.pop(x, y); G.shake = max(G.shake, 1.1 / (1 + D * .18)); heave(x, y, .8); for (let k = 0; k < 70; k++) { const a = random() * TAU, v = rr(.8, 6); part(x + rr(-.2, .2), y + rr(-.2, .2), rr(.3, 1.1), cos(a) * v, sin(a) * v, rr(.4, 4.6), rr(.7, 2.2), k % 3 ? shade('green', rr(.2, 1)) : shade(k & 1 ? 'grey' : 'red', rr(.2, .9)), rr(.03, .12), 9, .05); } for (let k = 0; k < 18; k++) part(x + rr(-.6, .6), y + rr(-.6, .6), rr(.3, 1.2), rr(-.8, .8), rr(-.8, .8), rr(.1, .8), rr(.6, 1.6), shade('green', rr(.1, .4)), rr(.2, .45), -.1, 0, 1); splat(x, y, 1.1, 'red', .14);
   G.pools.push({ x, y, r: GUT.pool, t: GUT.life, a: 0, ph: random() * 9 }); poolMap(); const near = o => { const d = hypot(o.x - x, o.y - y); return d < GUT.blast && clearLine(x, y, o.x, o.y) ? 1 - d / GUT.blast : 0; }, src = { x, y };
@@ -267,7 +271,7 @@ function gutTick(dt) {
   if ((G.bangT -= dt) < 0) { G.bangT = .55; for (const e of G.en) if (e.hp > 0 && e.st === 'chase' && e.k !== 7 && (!net.on || e.own === net.me) && flow[(e.y | 0) * N + (e.x | 0)] < 0) { const f = G.near.find(f => !f.gone && hypot(f.x - e.x, f.y - e.y) < .95); if (f) { G.foeHit = 1; hurtFu(f, 8); G.foeHit = 0; } } }
   if (!G.told.bar) for (const f of G.near) if (f.cells?.length && hypot(f.x - G.x, f.y - G.y) < 3.4 && clearLine(G.x, G.y, f.x - (f.x - G.x) * .3, f.y - (f.y - G.y) * .3)) { G.told.bar = 1; say('나무로 막은 바리케이드다. 부수면 상자에서 음식이 나오기도 한다.', 4); break; }
   // 거대한 심장 소리, 꾸르륵거리는 소리, 떨어지는 점액
-  G.pulse = max(0, G.pulse - dt * 2.4); if ((G.hbT -= dt) < 0) { G.hbT = 2.5; G.pulse = 1; sfx.heart(); } if ((G.gurT -= dt) < 0) { G.gurT = rr(5, 13); sfx.bowel(); } if (random() < dt * 5) { const a = random() * TAU, d = rr(.8, 7), x = G.x + cos(a) * d, y = G.y + sin(a) * d; if (!solid(x, y)) part(x, y, HC - .06, 0, 0, 0, 1.2, shade(random() < .5 ? 'red' : 'wall', rr(.3, .8)), .03, 8, 0); }
+  G.pulse = max(0, G.pulse - dt * 2.4); if ((G.hbT -= dt) < 0) { G.hbT = 2.5; G.pulse = 1; sfx.heart(podV.some(h => h.on) ? .35 : 1); } { const v = podV.some(h => h.on); if (v !== G.podD) { G.podD = v; sfx.duck(v); } } if ((G.gurT -= dt) < 0) { G.gurT = rr(9, 20); sfx.bowel(); } if ((G.wetA = (G.wetA || 0) - dt) < 0) { G.wetA = rr(2, 3.2); sfx.wet('gulp' + (random() * 6 | 0), rr(.3, .5), rr(-.8, .8), rr(.78, 1.08), 2400); } if ((G.wetB = (G.wetB ?? 1) - dt) < 0) { G.wetB = rr(1.3, 3.2); sfx.wet('slime' + (random() * 6 | 0), rr(.22, .42), rr(-.9, .9), rr(.8, 1.15), 3800); } if (random() < dt * 5) { const a = random() * TAU, d = rr(.8, 7), x = G.x + cos(a) * d, y = G.y + sin(a) * d; if (!solid(x, y)) part(x, y, HC - .06, 0, 0, 0, 1.2, shade(random() < .5 ? 'red' : 'wall', rr(.3, .8)), .03, 8, 0); }
   if (!G.dieT && (G.spawnT -= dt) < 0) { G.spawnT = rr(7, 12) * net.slow(); let n = 0; for (const e of G.en) if (e.hp > 0 && e.st !== 'idle' && e.k !== 7 && (!net.on || e.own === net.me)) n++; if (n < 6) { const q = random(); spawnNear(q < .42 ? 0 : q < .62 ? 4 : 8, 10, 22); } }
 }
 
